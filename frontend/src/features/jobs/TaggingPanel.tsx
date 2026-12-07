@@ -22,12 +22,12 @@ import {
   SettingsOutlined,
   StopOutlined,
 } from "@mui/icons-material";
-import { useVisionQuery } from "../settings/settingsApi";
+import { useSectionsQuery, useVisionQuery } from "../settings/settingsApi";
 import { useJobMutation, errorText } from "../../app/api";
-import { scopeLabels, type Jobs } from "../catalog/types";
+import type { Jobs } from "../catalog/types";
 
 interface Run {
-  scope: "sfw" | "nsfw";
+  scope: string;
   retag: boolean;
   provider: string;
   model: string;
@@ -39,6 +39,8 @@ export const TaggingPanel = ({
   jobs: Jobs;
   children: ReactNode;
 }) => {
+  const { data: sections = [] } = useSectionsQuery();
+  const cloudSection = sections.find(s => s.id === "sfw")?.name;
   const { data: settings, error } = useVisionQuery();
   const selected = settings?.providers.find((p) => p.id === settings.provider);
   const running = jobs.tag.active;
@@ -102,10 +104,9 @@ export const TaggingPanel = ({
           onChange={(e) => setScope(e.target.value as Run["scope"])}
           sx={{ minWidth: 120 }}
         >
-          <MenuItem value="sfw">All media</MenuItem>
-          <MenuItem value="nsfw" disabled={selected?.cloud}>
-            NSFW
-          </MenuItem>
+          {sections.filter(s => s.id !== "comics").map(s => (
+            <MenuItem key={s.id} value={s.id} disabled={selected?.cloud && s.id !== "sfw"}>{s.name}</MenuItem>
+          ))}
         </TextField>
         <FormControlLabel
           label="Retag existing"
@@ -121,7 +122,7 @@ export const TaggingPanel = ({
       </div>
       {selected?.cloud && !running && (
         <Typography sx={{ mt: 1 }} variant="caption" color="text.secondary">
-          Cloud tagging is available for All media only. NSFW tagging uses a
+          Cloud tagging is available for {cloudSection} only. Other sections use a
           local model.
         </Typography>
       )}
@@ -175,9 +176,9 @@ export const TaggingPanel = ({
           <DialogContent>
             <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
               Gallery will send image previews and sampled video frames from{" "}
-              <strong>{scopeLabels[confirmation.scope]}</strong> to{" "}
-              <strong>{confirmation.model}</strong> for tagging. Provider API
-              charges may apply.
+              <strong>{sections.find(s => s.id === confirmation.scope)?.name}</strong> to{" "}
+              <strong>{confirmation.model}</strong> for tagging. This includes private albums
+              in that section. Provider API charges may apply.
             </Typography>
             <Box sx={{ mt: 1 }}>
               <Chip

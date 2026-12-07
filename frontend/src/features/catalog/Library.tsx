@@ -28,6 +28,7 @@ import {
   Search,
 } from "@mui/icons-material";
 import { skipToken } from "@reduxjs/toolkit/query";
+import { useUnlocked } from "../../app/access";
 import { useItemQuery, useMediaInfiniteQuery, errorText } from "../../app/api";
 import {
   setKind,
@@ -36,17 +37,19 @@ import {
   useAppSelector,
 } from "../../app/store";
 import { isSort, sortLabels, type Kind, type Scope, type Sort, type Filters } from "./types";
+import type { GallerySection } from "../settings/settingsApi";
 import { MediaCard } from "./MediaCard";
 import { TagFilters } from "./TagFilters";
 import { AlbumTree } from "../albums/AlbumTree";
 const Albums = lazy(() => import("../albums/Albums"));
 const Viewer = lazy(() => import("../viewer/Viewer"));
-export const Library = () => {
+export const Library = ({ sectionInfo }: { sectionInfo: GallerySection }) => {
   const { pathname, state } = useLocation(),
     navigate = useNavigate(),
     [params, setParams] = useSearchParams();
   const { kind, sort: savedSort } = useAppSelector((s) => s.view),
     dispatch = useAppDispatch();
+  const unlocked = useUnlocked();
   const linkedSort = params.get("sort");
   const sort = isSort(linkedSort) ? linkedSort : savedSort;
   const changeSort = (value: Sort) => {
@@ -62,19 +65,12 @@ export const Library = () => {
     dispatch(setSort(value));
   };
   const section = pathname.replace(/\/+$/, "");
-  const scopedLibrary = section === "/library" || section === "/nsfw";
-  const albumView = scopedLibrary && params.get("view") === "albums";
+  const favorites = params.get("view") === "favorites";
+  const albumView = params.get("view") === "albums";
   const album = albumView ? params.get("album") || undefined : undefined;
   const albumIndex = albumView && !album;
-  const title =
-    album ??
-    ({
-      "/library": "All media",
-      "/nsfw": "NSFW",
-      "/favorites": "Favorites",
-    }[section] ||
-      "Library");
-  const scope: Scope = section === "/library" ? "sfw" : section === "/nsfw" ? "nsfw" : "all";
+  const title = album ?? sectionInfo.name;
+  const scope: Scope = sectionInfo.id;
   const albumId = album ? params.get("albumId") || undefined : undefined;
   const exactAlbum = !!albumId && params.get("direct") === "1";
   const q = params.get("q") ?? "",
@@ -115,9 +111,9 @@ export const Library = () => {
       albumId,
       exactAlbum,
       tags,
-      favorites: section === "/favorites",
+      favorites,
     }),
-    [scope, kind, sort, q, album, albumId, exactAlbum, tags, section],
+    [scope, kind, sort, q, album, albumId, exactAlbum, tags, favorites],
   );
   const result = useMediaInfiniteQuery(albumIndex ? skipToken : filters);
   const items = useMemo(
@@ -129,12 +125,14 @@ export const Library = () => {
   const detail = useItemQuery(
     selected && !items.some((i) => i.id === selected) ? selected : skipToken,
   );
+  const linkedItem = detail.currentData;
+  const belongsHere = linkedItem?.scope === scope && (!favorites || !!linkedItem.favorite);
   const shown = useMemo(
     () =>
-      selected && !items.some((i) => i.id === selected) && detail.currentData
-        ? [...items, detail.currentData]
+      selected && !items.some((i) => i.id === selected) && linkedItem && belongsHere
+        ? [...items, linkedItem]
         : items,
-    [detail.currentData, items, selected],
+    [linkedItem, belongsHere, items, selected],
   );
   const changeItem = (id: string | null) => {
     if (id === selected) return;
@@ -214,16 +212,15 @@ export const Library = () => {
             {total.toLocaleString()} {total === 1 ? "item" : "items"}
           </Typography>
         )}
-        {scopedLibrary && (
-          <ToggleButtonGroup
+        <ToggleButtonGroup
             exclusive
             size="small"
             aria-label="Library view"
-            value={albumView ? "albums" : "full"}
-            onChange={(_, value: "full" | "albums" | null) => {
+            value={favorites ? "favorites" : albumView ? "albums" : "full"}
+            onChange={(_, value: "full" | "albums" | "favorites" | null) => {
               if (!value) return;
               const next = new URLSearchParams(params);
-              if (value === "albums") next.set("view", value);
+              if (value !== "full") next.set("view", value);
               else next.delete("view");
               for (const key of ["album", "albumId", "direct", "item", "panel", "find"]) {
                 next.delete(key);
@@ -231,14 +228,14 @@ export const Library = () => {
               setParams(next);
             }}
           >
-            <ToggleButton value="full">Full view</ToggleButton>
-            <ToggleButton value="albums">Album view</ToggleButton>
-          </ToggleButtonGroup>
-        )}
+            <ToggleButton value="full">{scope === "comics" ? "Albums" : "Full view"}</ToggleButton>
+            {scope !== "comics" && <ToggleButton value="albums">Album view</ToggleButton>}
+            <ToggleButton value="favorites">Favorites</ToggleButton>
+        </ToggleButtonGroup>
       </div>
     </div>
   );
-  if (albumIndex && scope !== "all") {
+  if (albumIndex) {
     return (
       <>
         {header}
@@ -251,7 +248,7 @@ export const Library = () => {
   return (
     <>
       {header}
-      {album && scope !== "all" && (
+      {album && (
         <AlbumTree
           id={albumId}
           name={album}
@@ -328,7 +325,7 @@ export const Library = () => {
           {tags.map((t) => (
             <Chip
               key={t}
-              label={t}
+              label={t === scope ? sectionInfo.name : t}
               onDelete={() => changeTags(tags.filter((v) => v !== t))}
             />
           ))}
@@ -350,6 +347,7 @@ export const Library = () => {
           : items.map((item) => (
               <MediaCard
                 key={item.id}
+                sectionName={sectionInfo.name}
                 item={item}
                 open={() => changeItem(item.id)}
               />
@@ -361,16 +359,16 @@ export const Library = () => {
           <Typography variant="h6">
             {q || tags.length || kind !== "all"
               ? "No matching media"
-              : pathname === "/favorites"
+              : favorites
                 ? "No favorites yet"
                 : "No media here yet"}
           </Typography>
           <Typography color="text.secondary" variant="body2">
             {q || tags.length || kind !== "all"
               ? "Try changing your search or filters."
-              : pathname === "/favorites"
+              : !unlocked ? null : favorites
                 ? "Tap a heart on a photo or video to save it here."
-                : "Open Library tools to scan configured folders."}
+                : <Link to="/settings">Manage scan folders in Settings</Link>}
           </Typography>
         </Paper>
       )}
@@ -387,6 +385,7 @@ export const Library = () => {
       {tagOpen && (
         <TagFilters
           filters={filters}
+          sectionName={sectionInfo.name}
           change={changeTags}
           close={() => setTagOpen(false)}
         />
@@ -408,7 +407,7 @@ export const Library = () => {
           />
         </Suspense>
       )}
-      {selected && detail.isError && (
+      {selected && (detail.isError || (linkedItem && !belongsHere)) && (
         <Alert
           severity="warning"
           action={<Button onClick={() => changeItem(null)}>Close</Button>}

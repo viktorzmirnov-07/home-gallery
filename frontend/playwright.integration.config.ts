@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './integration',
-  testMatch: 'gallery.spec.ts',
+  testMatch: ['gallery.spec.ts', 'public-access.spec.ts'],
   workers: 1,
   reporter: 'list',
   use: {

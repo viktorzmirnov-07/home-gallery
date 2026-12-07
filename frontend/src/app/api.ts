@@ -10,9 +10,17 @@ import type {
 } from "../features/catalog/types";
 
 const pageSize = 60;
+const request = fetchBaseQuery({ baseUrl: galleryPath("api/") });
 export const galleryApi = createApi({
   reducerPath: "galleryApi",
-  baseQuery: fetchBaseQuery({ baseUrl: galleryPath("api/") }),
+  baseQuery: async (args, api, extra) => {
+    const result = await request(args, api, extra);
+    if (result.error?.status === 401 && api.endpoint !== "session") {
+      // Reload with a fresh session before rendering any previously unlocked data.
+      window.location.reload();
+    }
+    return result;
+  },
   tagTypes: ["Catalog", "Job", "Duplicates"],
   endpoints: (b) => ({
     media: b.infiniteQuery<Page, Filters, number>({

@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 const scopes = ["sfw", "nsfw", "comics"];
 const mock = async (page: Page) => {
+  const sections = [{ id: "sfw", name: "All media", visible: true }, { id: "nsfw", name: "NSFW", visible: true }, { id: "comics", name: "Comics", visible: true }];
   let sources = scopes.map((scope) => ({
     id: scope,
     kind: "root",
@@ -41,6 +42,7 @@ const mock = async (page: Page) => {
     providers,
     ollamaUrl: "http://127.0.0.1:11434",
   };
+  const albumPrivacy = new Set<string>();
   const starts: unknown[] = [];
   const captures: Record<string, unknown>[] = [];
   const paths: string[] = [];
@@ -67,7 +69,21 @@ const mock = async (page: Page) => {
       ? r.request().postDataJSON()
       : {};
     let data: unknown;
-    if (path === "status") {
+    if (path === "session") data = { unlocked: true, sections };
+    else if (path === "settings/sections" && method === "GET") data = sections;
+    else if (path === "settings/album-privacy" && method === "GET")
+      data = [...albumPrivacy].map(albumId => ({ albumId, isPrivate: true }));
+    else if (path === "settings/album-privacy" && method === "PUT") {
+      if (body.isPrivate) albumPrivacy.add(body.albumId); else albumPrivacy.delete(body.albumId);
+      data = {};
+    }
+    else if (path === "settings/sections" && method === "POST") {
+      const created = { ...body, id: "custom-section" };
+      sections.push(created);
+      data = created;
+    } else if (path.startsWith("settings/sections/") && method === "PUT") {
+      data = Object.assign(sections.find(s => s.id === path.split("/").at(-1))!, body);
+    } else if (path === "status") {
       const counts = { ready: 0, total: 0, remaining: 0, failed: 0 };
       data = {
         demo: true,
@@ -142,7 +158,7 @@ const mock = async (page: Page) => {
       };
     } else if (path === "summary")
       data = {
-        albums: tree,
+        albums: tree.map(a => ({ ...a, isPrivate: albumPrivacy.has(a.albumId) })),
         comicsAlbums: [],
         total: 0,
         tagGroups: { customTags: [], libraryTags: [], folderTags: [] },
@@ -155,6 +171,35 @@ const mock = async (page: Page) => {
   });
   return { captures, starts, paths };
 };
+test("a custom section keeps its route, albums and scoped favorites when renamed and hidden", async ({ page }) => {
+  const { paths } = await mock(page);
+  await page.goto("/settings/sections");
+  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("textbox", { name: "Section name" }).fill("Field trips");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: "Field trips", exact: true }).click();
+  await expect(page).toHaveURL(/sections\/custom-section$/);
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect.poll(() => paths.some(path => {
+    const params = new URLSearchParams(path);
+    return params.get("favorites") === "1" && params.get("scope") === "custom-section";
+  })).toBe(true);
+  await page.getByRole("button", { name: "Album view" }).click();
+  await page.getByRole("button", { name: "Add album folder" }).click();
+  await expect(page.getByRole("combobox", { name: "Library section" })).toHaveText("Field trips");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Favorites", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/settings/sections");
+  await page.getByRole("button", { name: "Edit Field trips" }).click();
+  await page.getByRole("textbox", { name: "Section name" }).fill("Field notes");
+  await page.getByLabel("Show in navigation").uncheck();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Field notes" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Open Field notes" }).click();
+  await expect(page.getByRole("heading", { name: "Field notes" })).toBeVisible();
+  await expect(page).toHaveURL(/sections\/custom-section$/);
+});
 test("add a folder from the server picker, edit album depth, and disconnect", async ({
   page,
 }) => {
@@ -431,4 +476,16 @@ test("OpenAI connection check uses the saved settings only when clicked", async 
   await expect(check).toBeDisabled();
   expect(checks).toHaveLength(1);
   expect(starts).toHaveLength(0);
+});
+
+test("change album privacy from the album card and its detail view", async ({ page }) => {
+  await mock(page);
+  await page.goto("/library?view=albums");
+  await page.getByRole("button", { name: "Change access for 2022" }).click();
+  await page.getByRole("menuitemradio", { name: /^Require password/ }).click();
+  await page.getByRole("link", { name: /2022/ }).click();
+  await page.getByRole("button", { name: "Private album" }).click();
+  await expect(page.getByRole("menuitemradio", { name: /^Require password/ })).toBeChecked();
+  await page.getByRole("menuitemradio", { name: /^Inherit access/ }).click();
+  await expect(page.getByRole("button", { name: "Public album" })).toBeVisible();
 });

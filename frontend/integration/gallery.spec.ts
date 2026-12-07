@@ -2,6 +2,18 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+test.beforeEach(async ({ request, context, baseURL }) => {
+  const password = process.env.GALLERY_TEST_PASSWORD;
+  if (!password || !baseURL) throw new Error("Set GALLERY_TEST_PASSWORD to the disposable demo account password.");
+  const response = await request.post("auth/login", {
+    form: { password },
+    headers: { Origin: new URL(baseURL).origin },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(302);
+  await context.addCookies((await request.storageState()).cookies);
+});
+
 const openSection = async (page: Page, label: string) => {
   const drawer = page.getByRole("button", { name: "Open navigation" });
   if (await drawer.isVisible()) await drawer.click();
@@ -121,6 +133,8 @@ test("browse a photo, a comic and library tools on the demo", async ({
     .last()
     .click();
 
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname.endsWith("/library") && url.searchParams.get("view") === "favorites");
   await openSection(page, "Comics");
   await expect(page.getByRole("button", { name: "Album view", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: /The crossing/i }).click();
@@ -137,7 +151,6 @@ test("browse a photo, a comic and library tools on the demo", async ({
     .toBeGreaterThan(0);
 
   for (const label of [
-    "Favorites",
     "Duplicates",
     "Library tools",
     "Settings",

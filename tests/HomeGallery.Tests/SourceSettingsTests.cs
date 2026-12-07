@@ -19,11 +19,119 @@ public sealed class SourceSettingsTests : IDisposable
         return path;
     }
 
+    [Fact]
+    public void SectionsKeepStableIdsAndFavoritesWhenRenamedOrHidden()
+    {
+        string folder = Folder("external/sky");
+        Photo("external/sky/night/moon.jpg");
+        Photo("library/sfw/day.jpg");
+        string sectionId, favoriteId;
+        using (var db = new SqliteGalleryCatalog(Paths))
+        {
+            Assert.Equal(new[] { "sfw", "nsfw", "comics" }, db.GetSections().Select(s => s.Id));
+            sectionId = db.SaveSection(null, new("Astrophotography")).Id;
+            Assert.Throws<ArgumentException>(() => db.SaveSection(null, new(" astrophotography ")));
+            Assert.Throws<KeyNotFoundException>(() => db.SaveSection("missing", new("New name")));
+            db.AddSource(new(folder, sectionId, "root"));
+            db.Scan(default);
+            var moon = db.All().Single(item => item.Scope == sectionId);
+            Assert.Equal("night", moon.Album);
+            favoriteId = moon.Id;
+            foreach (var item in db.All()) db.UpdateMetadata(item.Id, true, []);
+            db.SaveSection(sectionId, new("Observations", false));
+        }
+        using var reopened = new SqliteGalleryCatalog(Paths);
+        Assert.Equal(new GallerySection(sectionId, "Observations", false), reopened.GetSections().Single(s => s.Id == sectionId));
+        Assert.Equal(folder, reopened.GetSources().Single(s => s.Scope == sectionId).Path);
+        var favorites = Browse() with { Scope = sectionId, Favorites = true };
+        var only = Assert.Single(Json(favorites.Page(reopened.Snapshot())).GetProperty("items").EnumerateArray());
+        Assert.Equal(favoriteId, only.GetProperty("id").GetString());
+        Assert.Equal(1, Json(favorites.Summary(reopened.Snapshot(), false)).GetProperty("favorites").GetInt32());
+        Assert.True(reopened.SaveSection(sectionId, new("Observations")).Visible);
+    }
+
     private static CatalogQuery Browse(string? albumId = null, bool exact = false) =>
         new("all", "all", null, "", false, [], "name-asc", 0, 100, albumId, exact);
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
     private static int Count(SqliteGalleryCatalog db, string albumId, bool exact = false) =>
         Json(Browse(albumId, exact).Page(db.Snapshot())).GetProperty("total").GetInt32();
+
+    [Fact]
+    public void ExistingSectionsMigrateOnceAndNewSectionsStayPrivate()
+    {
+        Directory.CreateDirectory(Paths.State);
+        using (var old = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(Paths.State, "library.sqlite")};Pooling=False"))
+        {
+            old.Open();
+            using var create = old.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE gallery_sections(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, visible INTEGER NOT NULL);
+                INSERT INTO gallery_sections VALUES('sfw','My photos',0),('other','Travel',1);
+                """;
+            create.ExecuteNonQuery();
+        }
+        Photo("library/sfw/public.jpg");
+        Photo("library/nsfw/private.jpg");
+        using (var db = new SqliteGalleryCatalog(Paths))
+        {
+            var publicSection = Assert.Single(db.GetSections(publicOnly: true));
+            Assert.Equal(new GallerySection("sfw", "My photos", false, false), publicSection);
+            Assert.True(db.GetSections().Single(s => s.Id == "other").IsPrivate);
+            Assert.True(db.SaveSection(null, new("New")).IsPrivate);
+            db.Scan(default);
+            Assert.Equal("public.jpg", Assert.Single(db.Snapshot(publicOnly: true).Items).Name);
+            Assert.True(db.SaveSection("sfw", new("Photos", true, true)).IsPrivate);
+            Assert.Empty(db.Snapshot(publicOnly: true).Items);
+        }
+        using var reopened = new SqliteGalleryCatalog(Paths);
+        Assert.Empty(reopened.GetSections(publicOnly: true));
+        Assert.True(reopened.SaveSection("sfw", new("Renamed")).IsPrivate);
+    }
+
+    [Fact]
+    public void PrivateAlbumFiltersRawMediaAndAggregatesAfterFlattenRenameAndDisconnect()
+    {
+        string year = Folder("library/sfw/2025");
+        Photo("library/sfw/2025/Trip/private.jpg");
+        Photo("library/sfw/2025/Trip/Day2/secret.jpg");
+        Photo("library/sfw/2025/Trip notes/public.jpg");
+        Photo("library/nsfw/never.jpg");
+        string trip, secret;
+        using (var db = new SqliteGalleryCatalog(Paths))
+        {
+            var mount = db.AddSource(new(year, "sfw", "album", "Year", 2));
+            db.Scan(default);
+            var item = db.All().Single(i => i.Name == "secret.jpg");
+            secret = item.Id;
+            trip = item.AlbumTrail[1].AlbumId;
+            db.UpdateMetadata(secret, true, ["private-tag"]);
+            db.SetAlbumPrivacy(new(trip, true));
+            Assert.Equal(new AlbumPrivacy(trip, true), Assert.Single(db.GetAlbumPrivacy()));
+            var full = db.Snapshot();
+            Assert.Contains(item.AlbumId, full.PrivateAlbumIds!);
+            var locked = db.Snapshot(publicOnly: true);
+            Assert.Equal("public.jpg", Assert.Single(locked.Items).Name);
+            Assert.Throws<KeyNotFoundException>(() => db.Get(secret, publicOnly: true));
+            var summary = Json((Browse() with { Scope = "sfw" }).Summary(locked, false));
+            Assert.Equal(0, summary.GetProperty("favorites").GetInt32());
+            Assert.DoesNotContain("private-tag", summary.GetRawText());
+            Assert.DoesNotContain("Day2", summary.GetRawText());
+            Assert.DoesNotContain(trip + "\"", summary.GetRawText());
+            Assert.DoesNotContain(secret, summary.GetRawText());
+            db.UpdateAlbum(mount.Id, new("Flat", 0));
+            db.Scan(default);
+            Assert.Equal("public.jpg", Assert.Single(db.Snapshot(publicOnly: true).Items).Name);
+            db.RemoveSource(mount.Id);
+            db.Scan(default);
+            Assert.Empty(db.Get(secret).AlbumTrail);
+            Assert.Throws<KeyNotFoundException>(() => db.Get(secret, publicOnly: true));
+        }
+        using var reopened = new SqliteGalleryCatalog(Paths);
+        Assert.Throws<KeyNotFoundException>(() => reopened.Get(secret, publicOnly: true));
+        reopened.SetAlbumPrivacy(new(trip, false));
+        Assert.Equal(secret, reopened.Get(secret, publicOnly: true).Id);
+        Assert.Equal(3, reopened.Snapshot(publicOnly: true).Items.Count);
+    }
 
     [Fact]
     public void NamedAlbumDepthPreservesRootAndSubtreeMembership()
@@ -67,6 +175,23 @@ public sealed class SourceSettingsTests : IDisposable
         db.Scan(default);
         Assert.Empty(db.Get(tower.Id).AlbumTrail);
         Assert.Equal(4, db.All().Count);
+    }
+
+    [Fact]
+    public void PrivateLinkedAlbumIsAbsentEvenWhenEmptyAndProtectsNewFiles()
+    {
+        using var db = new SqliteGalleryCatalog(Paths);
+        var album = db.AddSource(new(Folder("external/travel"), "sfw", "album", "My album"));
+        string id = album.Id + ":";
+        db.SetAlbumPrivacy(new(id, true));
+        Assert.Empty(db.Snapshot(publicOnly: true).LinkedAlbums!);
+        Assert.Contains(id, db.Snapshot().PrivateAlbumIds!);
+        Photo("external/travel/new.jpg");
+        db.Scan(default);
+        Assert.Empty(db.Snapshot(publicOnly: true).Items);
+        db.SetAlbumPrivacy(new(id, false));
+        Assert.Single(db.Snapshot(publicOnly: true).LinkedAlbums!);
+        Assert.Single(db.Snapshot(publicOnly: true).Items);
     }
 
     [Fact]

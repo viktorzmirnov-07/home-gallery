@@ -17,9 +17,9 @@ import {
 import { FolderOpenOutlined } from "@mui/icons-material";
 import { errorText } from "../../app/api";
 import { notice, useAppDispatch } from "../../app/store";
-import { scopeLabels } from "../catalog/types";
 import { DirectoryPicker } from "./DirectoryPicker";
 import {
+  useSectionsQuery,
   useAddSourceMutation,
   useUpdateAlbumSourceMutation,
   type LibraryScope,
@@ -43,6 +43,7 @@ export const SourceDialog = ({
   };
   close: () => void;
 }) => {
+  const { data: sections = [] } = useSectionsQuery();
   const isAlbum = kind === "album";
   const folder = source ?? editDepth?.folder;
   const [path, setPath] = useState(folder?.path ?? "");
@@ -158,12 +159,9 @@ export const SourceDialog = ({
                     value={scope}
                     onChange={(e) => setScope(e.target.value as LibraryScope)}
                   >
-                    {(isAlbum
-                      ? (["sfw", "nsfw"] as const)
-                      : (["sfw", "nsfw", "comics"] as const)
-                    ).map((s) => (
-                      <MenuItem key={s} value={s}>
-                        {scopeLabels[s]}
+                    {sections.filter(section => !isAlbum || section.id !== "comics").map(section => (
+                      <MenuItem key={section.id} value={section.id}>
+                        {section.name}
                       </MenuItem>
                     ))}
                   </TextField>

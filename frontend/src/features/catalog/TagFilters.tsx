@@ -22,10 +22,12 @@ const groups: Record<TagGroup, string> = {
 
 export const TagFilters = ({
   filters,
+  sectionName,
   change,
   close,
 }: {
   filters: Filters;
+  sectionName: string;
   change: (tags: string[]) => void;
   close: () => void;
 }) => {
@@ -59,8 +61,9 @@ export const TagFilters = ({
           <CircularProgress size={24} />
         ) : (
           Object.entries(groups).map(([key, label]) => {
+            const labelFor = (tag: string) => key === "libraryTags" && tag === filters.scope ? sectionName : tag;
             const matches = summary.tagGroups[key as TagGroup].filter(([tag]) =>
-              tag.toLowerCase().includes(search.toLowerCase()),
+              labelFor(tag).toLowerCase().includes(search.toLowerCase()),
             );
             return (
               <Box key={key} sx={{ mb: 2 }}>
@@ -78,7 +81,7 @@ export const TagFilters = ({
                           color={
                             filters.tags.includes(tag) ? "primary" : "default"
                           }
-                          label={tag + " · " + n}
+                          label={labelFor(tag) + " · " + n}
                           onClick={() =>
                             change(
                               filters.tags.includes(tag)

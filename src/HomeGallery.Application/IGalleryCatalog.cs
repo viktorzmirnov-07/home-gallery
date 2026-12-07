@@ -9,9 +9,10 @@ public sealed record GalleryPaths(string Root, string State)
 
 public interface IGalleryCatalog
 {
-    MediaItem Get(string id);
+    IReadOnlyList<GallerySection> GetSections(bool publicOnly = false);
+    MediaItem Get(string id, bool publicOnly = false);
     IReadOnlyList<MediaItem> All();
-    CatalogSnapshot Snapshot();
+    CatalogSnapshot Snapshot(bool publicOnly = false);
     string GetPath(MediaItem item);
     long Revision { get; }
     bool Scanning { get; }

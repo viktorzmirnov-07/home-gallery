@@ -1,3 +1,4 @@
+import { useSectionsQuery } from "../settings/settingsApi";
 import { useState } from "react";
 import {
   Alert,
@@ -59,6 +60,7 @@ const Progress = ({ label, count }: { label: string; count: PreviewCount }) => (
   </Box>
 );
 const Tools = () => {
+  const { data: sections = [] } = useSectionsQuery();
   const { data, isError, error, refetch } = useJobsQuery(undefined, {
       pollingInterval: 3000,
       skipPollingIfUnfocused: true,
@@ -79,8 +81,7 @@ const Tools = () => {
       onChange={(e) => change(e.target.value)}
       sx={{ minWidth: 115 }}
     >
-      <MenuItem value="sfw">All media</MenuItem>
-      <MenuItem value="nsfw">NSFW</MenuItem>
+      {sections.filter(s => s.id !== "comics").map(s => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
     </TextField>
   );
   return (

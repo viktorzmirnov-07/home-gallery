@@ -36,8 +36,8 @@ internal sealed class GalleryMediaService(IGalleryCatalog catalog, GalleryPaths 
     private int warmDone;
     private int warmFailed;
 
-    public Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken cancellationToken)
-        => cache.OpenAsync(id, mode, prefetch, cancellationToken);
+    public Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken cancellationToken, bool publicOnly = false)
+        => cache.OpenAsync(id, mode, prefetch, cancellationToken, publicOnly);
 
     public Task<string> GetThumbnailAsync(MediaItem item, CancellationToken cancellationToken)
         => cache.PreviewAsync(item, 480, 2, cancellationToken);
@@ -55,7 +55,7 @@ internal sealed class GalleryMediaService(IGalleryCatalog catalog, GalleryPaths 
 
     public VideoPreparation StartVideoPreparation(string scope)
     {
-        if (scope is not ("sfw" or "nsfw")) throw new ArgumentException("Choose All media or NSFW.");
+        if (scope == "comics" || !catalog.GetSections().Any(section => section.Id == scope)) throw new ArgumentException("Choose a media section.");
         lock (gate)
         {
             if (video.Active) return video;
@@ -85,7 +85,7 @@ internal sealed class GalleryMediaService(IGalleryCatalog catalog, GalleryPaths 
             try
             {
                 var saved = JsonSerializer.Deserialize<VideoPreparation>(File.ReadAllText(stateFile), Json);
-                if (saved is { Scope: "sfw" or "nsfw" })
+                if (saved != null && saved.Scope != "comics" && catalog.GetSections().Any(section => section.Id == saved.Scope))
                 {
                     if (saved.Active && saved.Phase != "Stopping after current video") StartVideoPreparation(saved.Scope);
                     else video = saved.Active ? saved with { Active = false, Phase = "Stopped" } : saved;

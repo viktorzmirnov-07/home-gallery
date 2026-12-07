@@ -1,4 +1,6 @@
 using HomeGallery.Application.Media;
+using HomeGallery.Application;
+using HomeGallery.Api.Hosting;
 using Microsoft.AspNetCore.StaticFiles;
 
 namespace HomeGallery.Api.Endpoints;
@@ -10,7 +12,7 @@ public static class MediaEndpoints
 
     public static IEndpointRouteBuilder MapMediaEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapMethods("/media/{id}", ["GET", "HEAD"], OpenAsync);
+        endpoints.MapMethods("/media/{id}", ["GET", "HEAD"], OpenAsync).AllowAnonymous();
         endpoints.MapPost("/api/video/start", (VideoRequest request, IMediaService media) =>
             Results.Ok(media.StartVideoPreparation(request.Scope ?? "nsfw")));
         endpoints.MapPost("/api/video/stop", (IMediaService media) =>
@@ -21,13 +23,16 @@ public static class MediaEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> OpenAsync(string id, HttpContext context, IMediaService media,
+    private static async Task<IResult> OpenAsync(string id, HttpContext context, IMediaService media, IGalleryCatalog catalog,
         CancellationToken cancellationToken)
     {
         var query = context.Request.Query;
+        var publicOnly = !context.IsUnlocked();
         var file = await media.OpenAsync(id, query["mode"].FirstOrDefault() ?? "original",
-            context.Request.Headers["X-Gallery-Prefetch"] == "1", cancellationToken);
-        context.Response.Headers.CacheControl = query.ContainsKey("v") ? "private,max-age=86400" : "no-cache";
+            context.Request.Headers["X-Gallery-Prefetch"] == "1", cancellationToken, publicOnly);
+        // The owner can change album privacy while a preview or playback copy is being prepared.
+        if (publicOnly) catalog.Get(id, publicOnly: true);
+        context.Response.Headers.CacheControl = "private, no-store";
         context.Response.Headers.XContentTypeOptions = "nosniff";
         if (!ContentTypes.TryGetContentType(file.Path, out var mime))
             mime = Path.GetExtension(file.Path).ToLowerInvariant() switch

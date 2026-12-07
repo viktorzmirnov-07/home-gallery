@@ -36,10 +36,10 @@ internal sealed class MediaCache
     public bool RecentlyOpened => Volatile.Read(ref lastOpen) != 0 &&
         Stopwatch.GetElapsedTime(Volatile.Read(ref lastOpen)) < TimeSpan.FromSeconds(2);
 
-    public async Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken caller)
+    public async Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken caller, bool publicOnly)
     {
         Interlocked.Exchange(ref lastOpen, Stopwatch.GetTimestamp());
-        var item = catalog.Get(id);
+        var item = catalog.Get(id, publicOnly);
         var path = catalog.GetPath(item);
         if (!File.Exists(path)) throw new FileNotFoundException("Original media is unavailable.");
         var ext = Path.GetExtension(path).ToLowerInvariant();

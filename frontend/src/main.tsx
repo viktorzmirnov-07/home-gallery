@@ -36,7 +36,7 @@ const theme = createTheme({
 });
 const basename = appBase(window.location.pathname);
 const previousRoute = window.location.hash.slice(1);
-if (/^\/(?:library|sfw|nsfw|albums|favorites|comics|settings|duplicates|tools)(?:[/?]|$)/.test(previousRoute)) {
+if (/^\/(?:sections|library|sfw|nsfw|albums|favorites|comics|settings|duplicates|tools)(?:[/?]|$)/.test(previousRoute)) {
   window.history.replaceState(window.history.state, "", basename + previousRoute);
 }
 createRoot(document.getElementById("root")!).render(

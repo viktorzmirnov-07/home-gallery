@@ -66,7 +66,7 @@ public sealed class MediaTests
         Assert.Equal(File.ReadAllBytes(fixture.Source(gifItem.Name))[1..6], await range.Content.ReadAsByteArrayAsync());
         Assert.Equal("animated.gif", range.Content.Headers.ContentDisposition?.FileNameStar);
         Assert.True(range.Headers.CacheControl?.Private);
-        Assert.Equal(TimeSpan.FromDays(1), range.Headers.CacheControl?.MaxAge);
+        Assert.True(range.Headers.CacheControl?.NoStore);
     }
 
     [Fact]

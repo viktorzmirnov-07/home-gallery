@@ -2,6 +2,12 @@ import { galleryApi } from "../../app/api";
 import type { Scope } from "../catalog/types";
 
 export type LibraryScope = Exclude<Scope, "all">;
+export interface GallerySection {
+  id: string;
+  name: string;
+  visible: boolean;
+  isPrivate: boolean;
+}
 export interface SourceInput {
   path: string;
   scope: LibraryScope;
@@ -51,9 +57,33 @@ interface OpenAiConnectionResult {
   message: string;
 }
 const settingsApi = galleryApi
-  .enhanceEndpoints({ addTagTypes: ["Sources", "Vision"] })
+  .enhanceEndpoints({ addTagTypes: ["Sources", "Vision", "Sections"] })
   .injectEndpoints({
     endpoints: (b) => ({
+      session: b.query<{ unlocked: boolean; sections: GallerySection[] }, void>({
+        query: () => "session",
+        providesTags: ["Sections"],
+      }),
+      sections: b.query<GallerySection[], void>({
+        query: () => "settings/sections",
+        providesTags: ["Sections"],
+      }),
+      saveSection: b.mutation<GallerySection, Omit<GallerySection, "id"> & { id?: string }>({
+        query: ({ id, ...body }) => ({
+          url: id ? "settings/sections/" + encodeURIComponent(id) : "settings/sections",
+          method: id ? "PUT" : "POST",
+          body,
+        }),
+        invalidatesTags: (_result, error) => error ? [] : ["Sections", "Catalog"],
+      }),
+      privateAlbums: b.query<{ albumId: string; isPrivate: boolean }[], void>({
+        query: () => "settings/album-privacy",
+        providesTags: ["Catalog"],
+      }),
+      setAlbumPrivacy: b.mutation<unknown, { albumId: string; isPrivate: boolean }>({
+        query: body => ({ url: "settings/album-privacy", method: "PUT", body }),
+        invalidatesTags: (_result, error) => error ? [] : ["Catalog"],
+      }),
       sources: b.query<Sources, void>({
         query: () => "settings/sources",
         providesTags: ["Sources"],
@@ -99,6 +129,11 @@ const settingsApi = galleryApi
     }),
   });
 export const {
+  useSessionQuery,
+  useSectionsQuery,
+  useSaveSectionMutation,
+  usePrivateAlbumsQuery,
+  useSetAlbumPrivacyMutation,
   useSourcesQuery,
   useAddSourceMutation,
   useRemoveSourceMutation,

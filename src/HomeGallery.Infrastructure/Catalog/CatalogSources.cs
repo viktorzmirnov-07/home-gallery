@@ -8,6 +8,7 @@ public sealed partial class SqliteGalleryCatalog
 
     private void LoadSources()
     {
+        InitializeSections();
         using var create = Command("""
             CREATE TABLE IF NOT EXISTS gallery_sources(id TEXT PRIMARY KEY,path TEXT NOT NULL,scope TEXT NOT NULL,
                 kind TEXT NOT NULL,name TEXT NOT NULL,depth INTEGER NOT NULL,active INTEGER NOT NULL);
@@ -48,7 +49,7 @@ public sealed partial class SqliteGalleryCatalog
         string path = GalleryDirectory.Normalize(request.Path);
         string scope = request.Scope;
         string kind = request.Kind;
-        if (scope is not ("sfw" or "nsfw" or "comics")) throw new ArgumentException("Select a media section.");
+        if (!GetSections().Any(section => section.Id == scope)) throw new ArgumentException("Select a media section.");
         if (kind is not ("root" or "album")) throw new ArgumentException("Choose a scan folder or an album.");
         if (request.Depth < 0 || kind == "root" && request.Depth != 0) throw new ArgumentException("Use a non-negative subalbum depth for an album.");
         string name = request.Name?.Trim() ?? "";

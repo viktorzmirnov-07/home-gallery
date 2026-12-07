@@ -15,7 +15,7 @@ const pathKey = (path: string) =>
     : path.replace(/\/+$/, "");
 
 export const resolveAlbumBookmark = (
-  scope: "sfw" | "nsfw",
+  scope: string,
   name: string,
   id: string | undefined,
   albums: Album[],
@@ -38,9 +38,9 @@ export const resolveAlbumBookmark = (
 
   const suffix = id.slice(owner.id.length + 1);
   if (owner.kind === "root") {
-    // Automatic NSFW albums used the immediate directory name as their ID suffix.
+    // Automatic folder albums use the immediate directory name as their ID suffix.
     if (
-      scope !== "nsfw" ||
+      scope === "sfw" ||
       !suffix ||
       suffix.includes("/") ||
       (windowsPath.test(owner.path) && suffix.includes("\\")) ||

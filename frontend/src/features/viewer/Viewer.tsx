@@ -38,6 +38,8 @@ import type {} from "yet-another-react-lightbox/plugins/video";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/thumbnails.css";
 import { mediaUrl, type MediaItem } from "../catalog/types";
+import { useUnlocked } from "../../app/access";
+import { useSessionQuery } from "../settings/settingsApi";
 import { describeMediaDate } from "../catalog/mediaDate";
 import { useMediaActions } from "../catalog/useMediaActions";
 import { useMetadataMutation, errorText } from "../../app/api";
@@ -56,12 +58,16 @@ const MediaDetails = ({
   item: MediaItem;
   close: () => void;
 }) => {
+  const { data: session } = useSessionQuery();
+  const sections = session?.sections ?? [];
+  const unlocked = useUnlocked();
   const [tags, setTags] = useState(item.customTags.join(", ")),
     [save, req] = useMetadataMutation();
   const date = describeMediaDate(item);
   const groups = [
+    ...(!unlocked ? [["Custom tags", item.customTags] as const] : []),
     ["Folder", item.folderTags],
-    ["Library", item.libraryTags],
+    ["Library", item.libraryTags.map(tag => sections.find(s => s.id === tag)?.name ?? tag)],
   ] as const;
   return (
     <Dialog open onClose={close} fullWidth maxWidth="xs" sx={{ zIndex: 10003 }}>
@@ -85,14 +91,14 @@ const MediaDetails = ({
             {" · "}<time dateTime={date.value} title={date.value}>{date.detail}</time>
           </Typography>
         )}
-        <TextField
+        {unlocked && <TextField
           label="Custom tags"
           helperText="Separate tags with commas"
           value={tags}
           fullWidth
           multiline
           onChange={(e) => setTags(e.target.value)}
-        />
+        />}
         {groups.map(
           ([label, values]) =>
             values.length > 0 && (
@@ -112,7 +118,7 @@ const MediaDetails = ({
       </DialogContent>
       <DialogActions>
         <Button onClick={close}>Close</Button>
-        <Button
+        {unlocked && <Button
           disabled={req.isLoading}
           onClick={async () => {
             try {
@@ -134,7 +140,7 @@ const MediaDetails = ({
           }}
         >
           Save tags
-        </Button>
+        </Button>}
       </DialogActions>
     </Dialog>
   );
@@ -152,6 +158,7 @@ const Viewer = ({
   change: (id: string) => void;
   more?: () => void;
 }) => {
+  const unlocked = useUnlocked();
   const index = items.findIndex((i) => i.id === id),
     item = items[index],
     dispatch = useAppDispatch(),
@@ -278,7 +285,7 @@ const Viewer = ({
         }}
         toolbar={{
           buttons: [
-            btn(
+            unlocked && btn(
               item.favorite ? "Remove favorite" : "Add favorite",
               () => actions.favorite(item),
               item.favorite ? (
@@ -393,7 +400,7 @@ const Viewer = ({
           </ListItemIcon>
           Download original
         </MenuItem>
-        <MenuItem
+        {unlocked && <MenuItem
           disabled={item.originalReadOnly}
           onClick={() => {
             setMenu(null);
@@ -404,7 +411,7 @@ const Viewer = ({
             <DeleteOutlined color="error" />
           </ListItemIcon>
           {item.originalReadOnly ? "Original is read-only" : "Move to trash"}
-        </MenuItem>
+        </MenuItem>}
       </Menu>
       {detailsOpen && viewerReady && (
         <MediaDetails key={id} item={item} close={() => toggleDetails(false)} />

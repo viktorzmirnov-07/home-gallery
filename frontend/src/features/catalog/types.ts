@@ -1,4 +1,6 @@
-export type Scope = "all" | "sfw" | "nsfw" | "comics";
+export type Scope = string;
+export const sectionPath = (id: string) =>
+  id === "sfw" ? "/library" : id === "nsfw" || id === "comics" ? "/" + id : "/sections/" + encodeURIComponent(id);
 export type Kind = "all" | "image" | "video";
 export const sortLabels = {
   newest: "Newest first",
@@ -36,6 +38,7 @@ export interface MediaItem {
   libraryTags: string[];
 }
 export interface Album {
+  isPrivate?: boolean;
   scope?: Scope;
   albumId?: string;
   parentId?: string | null;
@@ -44,12 +47,6 @@ export interface Album {
   count: number;
   mtime: number;
 }
-export const scopeLabels = {
-  all: "All folders",
-  sfw: "All media",
-  nsfw: "NSFW",
-  comics: "Comics",
-} as const;
 export interface Filters {
   scope: Scope;
   kind: Kind;

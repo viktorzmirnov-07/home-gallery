@@ -78,7 +78,7 @@ internal sealed class GalleryFiles(GalleryPaths paths)
     internal bool IsReadOnly(string rel) => paths.ProtectExternalOriginals &&
         !GalleryDirectory.Within(FullPath(rel), paths.Root);
 
-    private string FullPath(string rel)
+    internal string FullPath(string rel)
     {
         var (root, local) = Storage(rel);
         return Path.GetFullPath(local, root);
@@ -171,7 +171,7 @@ internal sealed class GalleryFiles(GalleryPaths paths)
     {
         if (owner.Kind != "album")
         {
-            string album = owner.Scope switch { "comics" => string.Join('/', folders), "nsfw" => folders.FirstOrDefault() ?? "", _ => "" };
+            string album = owner.Scope switch { "comics" => string.Join('/', folders), "sfw" => "", _ => folders.FirstOrDefault() ?? "" };
             return album.Length == 0 ? [] : [new(album, owner.Id + ":" + album, null)];
         }
         string id = owner.Id + ":";

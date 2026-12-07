@@ -10,7 +10,8 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
     private readonly object gate = new();
     private readonly SqliteConnection database;
     private readonly GalleryFiles files;
-    private CatalogSnapshot? cached;
+    private CatalogSnapshot? cached, cachedPublic;
+    private Dictionary<string, MediaItem> publicItemsById = [];
     private long revision, fileChanges;
     private int scanning;
 
@@ -72,20 +73,38 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
             OriginalReadOnly = files.IsReadOnly(r.GetString(1))
         };
 
-    public MediaItem Get(string id)
+    public MediaItem Get(string id, bool publicOnly = false)
     {
         lock (gate)
         {
+            if (publicOnly)
+            {
+                Snapshot(publicOnly: true);
+                return publicItemsById.GetValueOrDefault(id) ?? throw new KeyNotFoundException("Media not found.");
+            }
             using var q = Command($"SELECT {Projection} FROM media WHERE present=1 AND id=$id", null, ("$id", id));
             using var reader = q.ExecuteReader();
             return reader.Read() ? Read(reader) : throw new KeyNotFoundException("Media not found.");
         }
     }
 
-    public CatalogSnapshot Snapshot()
+    public CatalogSnapshot Snapshot(bool publicOnly = false)
     {
         lock (gate)
         {
+            if (publicOnly)
+            {
+                if (cachedPublic?.Revision == revision) return cachedPublic;
+                var full = Snapshot();
+                var scopes = GetSections(publicOnly: true).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+                var privateFolders = ReadPrivateFolders();
+                var items = full.Items.Where(item => scopes.Contains(item.Scope) &&
+                    (privateFolders.Count == 0 || !InPrivateFolder(files.FullPath(item.Rel), privateFolders))).ToArray();
+                var albums = full.LinkedAlbums?.Where(album => scopes.Contains(album.Scope) &&
+                    full.PrivateAlbumIds?.Contains(album.Node.AlbumId) != true).ToArray();
+                publicItemsById = items.ToDictionary(item => item.Id, StringComparer.Ordinal);
+                return cachedPublic = new(revision, items, albums);
+            }
             if (cached?.Revision == revision) return cached;
             var rows = new List<MediaItem>();
             using var q = Command($"SELECT {Projection} FROM media WHERE present=1 ORDER BY mtime DESC,rel");
@@ -93,7 +112,14 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
             while (r.Read()) rows.Add(Read(r));
             var linked = files.Sources.Where(s => s.Active && s.Kind == "album")
                 .Select(s => new LinkedAlbum(s.Scope, new(s.Name, s.Id + ":", null))).ToArray();
-            return cached = new(revision, rows.AsReadOnly(), linked);
+            var allAlbums = linked.Concat(rows.SelectMany(item => item.AlbumTrail.Select(node => new LinkedAlbum(item.Scope, node))))
+                .DistinctBy(album => album.Node.AlbumId);
+            var publicScopes = GetSections(publicOnly: true).Select(section => section.Id).ToHashSet(StringComparer.Ordinal);
+            var restrictedFolders = ReadPrivateFolders();
+            var privateAlbums = allAlbums.Where(album => !publicScopes.Contains(album.Scope) ||
+                (restrictedFolders.Count != 0 && InPrivateFolder(AlbumFolder(album.Node.AlbumId), restrictedFolders)))
+                .Select(album => album.Node.AlbumId).ToHashSet(StringComparer.Ordinal);
+            return cached = new(revision, rows.AsReadOnly(), linked, privateAlbums);
         }
     }
 

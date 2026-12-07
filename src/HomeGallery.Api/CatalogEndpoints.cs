@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using HomeGallery.Api.Hosting;
 using HomeGallery.Application;
 using HomeGallery.Infrastructure.Catalog;
 
@@ -20,6 +21,12 @@ public static class CatalogEndpoints
 
     public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/session", (HttpContext ctx, IGalleryCatalog catalog) =>
+            new { unlocked = ctx.IsUnlocked(), sections = catalog.GetSections(publicOnly: !ctx.IsUnlocked()) }).AllowAnonymous();
+        var sections = app.MapGroup("/api/settings/sections");
+        sections.MapGet("", (SqliteGalleryCatalog catalog) => catalog.GetSections());
+        sections.MapPost("", (SectionSettings body, SqliteGalleryCatalog catalog) => catalog.SaveSection(null, body));
+        sections.MapPut("/{id}", (string id, SectionSettings body, SqliteGalleryCatalog catalog) => catalog.SaveSection(id, body));
         var settings = app.MapGroup("/api/settings/sources");
         settings.MapGet("", (SqliteGalleryCatalog catalog, GalleryPaths paths) => new
         { sources = catalog.GetSources(), paths.ProtectExternalOriginals });
@@ -41,9 +48,12 @@ public static class CatalogEndpoints
             worker.Request();
             return Results.NoContent();
         });
-        app.MapGet("/api/items", (HttpRequest req, IGalleryCatalog catalog) => Query(req).Page(catalog.Snapshot()));
-        app.MapGet("/api/summary", (HttpRequest req, IGalleryCatalog catalog) => Query(req).Summary(catalog.Snapshot(), catalog.Scanning));
-        app.MapGet("/api/item/{id}", (string id, IGalleryCatalog catalog) => catalog.Get(id));
+        app.MapGet("/api/items", (HttpContext ctx, IGalleryCatalog catalog) =>
+            Query(ctx.Request).Page(catalog.Snapshot(publicOnly: !ctx.IsUnlocked()))).AllowAnonymous();
+        app.MapGet("/api/summary", (HttpContext ctx, IGalleryCatalog catalog) =>
+            Query(ctx.Request).Summary(catalog.Snapshot(publicOnly: !ctx.IsUnlocked()), catalog.Scanning)).AllowAnonymous();
+        app.MapGet("/api/item/{id}", (string id, HttpContext ctx, IGalleryCatalog catalog) =>
+            catalog.Get(id, publicOnly: !ctx.IsUnlocked())).AllowAnonymous();
         app.MapPost("/api/metadata", (MetadataBody body, IGalleryCatalog catalog) =>
             catalog.UpdateMetadata(body.Id, body.Favorite, body.CustomTags ?? body.Tags, body.CustomTags is not null));
         app.MapPost("/api/delete", (DeleteBody body, IGalleryCatalog catalog) => catalog.Trash(body.Id));
@@ -60,7 +70,10 @@ public static class CatalogEndpoints
         var q = req.Query;
         string? Val(string key) => q.TryGetValue(key, out var value) ? value.ToString() : null;
         int Number(string key, int fallback) => Val(key) is { } text ? int.TryParse(text, out int n) ? n : throw new ArgumentException($"Invalid {key}.") : fallback;
-        return new(Val("scope") ?? "all", Val("kind") ?? "all", Val("album"), Val("q") ?? "", Val("favorites") == "1",
+        string scope = Val("scope") ?? "all";
+        if (q["favorites"] == "1" && scope == "all")
+            throw new ArgumentException("Choose a section to browse its favorites.");
+        return new(scope, Val("kind") ?? "all", Val("album"), Val("q") ?? "", Val("favorites") == "1",
             q["tag"].OfType<string>().ToArray(), Val("sort") ?? "newest", Number("offset", 0), Number("limit", 60),
             Val("albumId"), Val("exactAlbum") == "1");
     }

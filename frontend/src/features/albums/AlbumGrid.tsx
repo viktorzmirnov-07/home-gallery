@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 import { Card, CardActionArea, Typography } from "@mui/material";
+import { useUnlocked } from "../../app/access";
+import { AlbumAccess } from "./AlbumAccess";
 import { FolderOutlined } from "@mui/icons-material";
 import { Cover } from "../catalog/MediaCard";
-import type { Album } from "../catalog/types";
+import { sectionPath, type Album } from "../catalog/types";
 
 export const albumLink = (album: Album, comics: boolean) => {
   const params = new URLSearchParams();
@@ -13,9 +15,7 @@ export const albumLink = (album: Album, comics: boolean) => {
   if (album.albumId) params.set("albumId", album.albumId);
   const path = comics
     ? "/comics/" + encodeURIComponent(album.name)
-    : album.scope === "nsfw"
-      ? "/nsfw"
-      : "/library";
+    : sectionPath(album.scope ?? "sfw");
   return path + (params.size ? "?" + params : "");
 };
 export const AlbumGrid = ({
@@ -24,7 +24,9 @@ export const AlbumGrid = ({
 }: {
   albums: Album[];
   comics?: boolean;
-}) => (
+}) => {
+  const unlocked = useUnlocked();
+  return (
   <div className="media-grid">
     {albums.map((a) => (
       <Card
@@ -49,7 +51,9 @@ export const AlbumGrid = ({
             </Typography>
           </div>
         </CardActionArea>
+        {unlocked && a.albumId && <AlbumAccess album={a} overlay />}
       </Card>
     ))}
   </div>
-);
+  );
+};

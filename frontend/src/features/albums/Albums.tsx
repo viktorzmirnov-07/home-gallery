@@ -7,8 +7,11 @@ import {
   Skeleton,
   TextField,
   Typography,
+  ToggleButtonGroup,
+  ToggleButton,
 } from "@mui/material";
 import { useSummaryQuery, errorText } from "../../app/api";
+import { useUnlocked } from "../../app/access";
 import { AlbumGrid } from "./AlbumGrid";
 import { CreateNewFolderOutlined } from "@mui/icons-material";
 import { SourceDialog } from "../settings/SourceDialog";
@@ -16,15 +19,18 @@ import { SourceDialog } from "../settings/SourceDialog";
 const Albums = ({
   scope = "sfw",
   comics = false,
+  title = "Comics",
 }: {
-  scope?: "sfw" | "nsfw";
+  scope?: string;
   comics?: boolean;
+  title?: string;
 }) => {
   const { currentData, isFetching, isError, error, refetch } = useSummaryQuery(
     comics ? { scope: "comics", kind: "image" } : { scope },
   );
   const [params, setParams] = useSearchParams();
   const query = params.get("find") ?? "";
+  const unlocked = useUnlocked();
   const [adding, setAdding] = useState(false);
   const search = query.trim().toLowerCase();
   const all = comics ? currentData?.comicsAlbums : currentData?.albums;
@@ -44,9 +50,16 @@ const Albums = ({
       {comics && (
         <div className="page-head">
           <Typography variant="h4" component="h1">
-            Comics
+            {title}
           </Typography>
-          {count}
+          <div className="inline">
+            {count}
+            <ToggleButtonGroup exclusive size="small" aria-label="Library view" value="albums"
+              onChange={(_, value) => { if (value === "favorites") setParams({ view: "favorites" }); }}>
+              <ToggleButton value="albums">Albums</ToggleButton>
+              <ToggleButton value="favorites">Favorites</ToggleButton>
+            </ToggleButtonGroup>
+          </div>
         </div>
       )}
       <div className="toolbar">
@@ -64,13 +77,13 @@ const Albums = ({
         />
         {!comics && (
           <>
-            <Button
+            {unlocked && <Button
               variant="outlined"
               startIcon={<CreateNewFolderOutlined />}
               onClick={() => setAdding(true)}
             >
               Add album folder
-            </Button>
+            </Button>}
             {count}
           </>
         )}
@@ -102,7 +115,7 @@ const Albums = ({
         <Paper variant="outlined" className="empty">
           {search
             ? "No matching albums."
-            : comics
+            : !unlocked ? "No public albums here yet." : comics
               ? "Add images to a subfolder in Comics to create an album."
               : "Choose Add album folder to include a directory."}
         </Paper>

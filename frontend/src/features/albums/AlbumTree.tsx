@@ -15,10 +15,12 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { useUnlocked } from "../../app/access";
 import { useSummaryQuery } from "../../app/api";
-import type { Album } from "../catalog/types";
+import { sectionPath, type Album } from "../catalog/types";
 import { SourceDialog } from "../settings/SourceDialog";
 import { useSourcesQuery, type Source } from "../settings/settingsApi";
+import { AlbumAccess } from "./AlbumAccess";
 import { AlbumGrid, albumLink } from "./AlbumGrid";
 import { childFolderPath, resolveAlbumBookmark } from "./albumBookmarks";
 
@@ -31,12 +33,13 @@ export const AlbumTree = ({
 }: {
   id?: string;
   name: string;
-  scope: "sfw" | "nsfw";
+  scope: string;
   direct: boolean;
   onDirect: (value: boolean) => void;
 }) => {
   const { currentData } = useSummaryQuery({ scope });
-  const { data: sources } = useSourcesQuery();
+  const unlocked = useUnlocked();
+  const { data: sources } = useSourcesQuery(undefined, { skip: !unlocked });
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -77,9 +80,9 @@ export const AlbumTree = ({
       s.scope === scope &&
       (s.kind === "album"
         ? root.albumId === `${s.id}:`
-        : scope === "nsfw" && root.albumId === `${s.id}:${root.name}`),
+        : scope !== "sfw" && root.albumId === `${s.id}:${root.name}`),
   );
-  // Ordinary NSFW scan roots group their immediate folders as flat albums.
+  // Grouped scan roots group their immediate folders as flat albums.
   const folder =
     owner?.kind === "root"
       ? {
@@ -115,7 +118,7 @@ export const AlbumTree = ({
             color="inherit"
             component={RouterLink}
             to={{
-              pathname: scope === "nsfw" ? "/nsfw" : "/library",
+              pathname: sectionPath(scope),
               search: "?view=albums",
             }}
           >
@@ -134,7 +137,9 @@ export const AlbumTree = ({
           ))}
           <Typography color="text.primary">{current.name}</Typography>
         </Breadcrumbs>
-        {folder && (
+        <div className="inline">
+          {unlocked && current.albumId && <AlbumAccess album={current} />}
+          {folder && (
           <Button
             size="small"
             startIcon={<AccountTreeOutlined />}
@@ -142,7 +147,8 @@ export const AlbumTree = ({
           >
             Edit album depth
           </Button>
-        )}
+          )}
+        </div>
       </Box>
       {editing && folder && (
         <SourceDialog

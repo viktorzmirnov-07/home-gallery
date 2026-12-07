@@ -3,7 +3,7 @@ export const startRoute = (storage: Pick<Storage, "getItem">): string => {
     const previous = storage.getItem("home-gallery-route");
     if (
       previous &&
-      /^\/(library|favorites|sfw|nsfw|albums|comics|duplicates|tools|settings)(?:[/?]|$)/.test(
+      /^\/(sections|library|favorites|sfw|nsfw|albums|comics|duplicates|tools|settings)(?:[/?]|$)/.test(
         previous,
       )
     )

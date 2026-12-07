@@ -54,6 +54,7 @@ public sealed record CatalogQuery(string Scope, string Kind, string? Album, stri
                     entry.Node.AlbumId,
                     entry.Node.ParentId,
                     entry.Scope,
+                    isPrivate = snapshot.PrivateAlbumIds?.Contains(entry.Node.AlbumId) == true,
                     count = media.Count(),
                     mtime = media.Select(r => r.Mtime).DefaultIfEmpty(0).Max(),
                     cover = cover?.Id
@@ -64,7 +65,7 @@ public sealed record CatalogQuery(string Scope, string Kind, string? Album, stri
             comicsAlbums = albums.Where(entry => entry.Scope == "comics"),
             counts = all.GroupBy(r => r.Scope).ToDictionary(g => g.Key, g => g.Count()),
             total = all.Count,
-            favorites = all.Count(r => r.Favorite != 0),
+            favorites = all.Count(r => r.Scope == Scope && r.Favorite != 0),
             tags = Frequencies(rows.SelectMany(r => r.Tags)),
             tagGroups = new
             {

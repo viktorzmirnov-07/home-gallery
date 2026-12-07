@@ -27,6 +27,7 @@ import {
   useLazyOllamaModelsQuery,
   useTestOpenAiConnectionMutation,
   useVisionQuery,
+  useSectionsQuery,
   visionSaved,
   type VisionSettings,
   type Provider,
@@ -87,6 +88,8 @@ const ProviderForm = ({
   settings: VisionSettings;
   refreshing: boolean;
 }) => {
+  const { data: sections } = useSectionsQuery();
+  const cloudSection = sections?.find(s => s.id === "sfw")?.name ?? "All media";
   const [model, setModel] = useState(provider.model),
     [apiKey, setApiKey] = useState(""),
     [forget, setForget] = useState(false),
@@ -151,7 +154,7 @@ const ProviderForm = ({
       <Stack spacing={2.4}>
         <Typography variant="body2" color="text.secondary">
           {provider.cloud
-            ? "Cloud tagging is available for All media only. Starting a job sends image previews and sampled video frames to " +
+            ? `Cloud tagging is available for ${cloudSection} only. Starting a job sends image previews and sampled video frames to ` +
               provider.label +
               ". API usage may incur charges."
             : ollama

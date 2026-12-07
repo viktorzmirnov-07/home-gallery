@@ -34,7 +34,10 @@ const setup = async (page: Page) => {
       q = url.searchParams,
       body = r.request().method() === "POST" ? r.request().postDataJSON() : {};
     let data: unknown;
-    if (path === "items") {
+    const sections = [{ id: "sfw", name: "All media", visible: true }, { id: "nsfw", name: "NSFW", visible: true }, { id: "comics", name: "Comics", visible: true }];
+    if (path === "session") data = { unlocked: true, sections };
+    else if (path === "settings/sections") data = sections;
+    else if (path === "items") {
       const items = rows.filter(
         (i) =>
           (q.get("scope") === "all" ||
@@ -196,7 +199,7 @@ test("browser history restores the section, album and selected media under /gall
   await page.goBack();
   await expect(page.getByRole("searchbox", { name: "Search media" })).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/gallery\/favorites$/);
+  await expect(page).toHaveURL(/\/gallery\/library\?view=favorites$/);
   for (let i = 0; i < 5; i++) await page.goForward();
   await expect(title).toHaveText("Sea.jpg");
   await page.reload();
@@ -245,7 +248,7 @@ test("media search, favorite, viewer, editable tags and undo", async ({
   ).toHaveCount(0);
   await page.getByRole("searchbox").fill("");
   await page.getByRole("button", { name: "Favorite Sea.jpg" }).click();
-  await page.getByRole("link", { name: "Favorites", exact: true }).click();
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
   await page.getByRole("button", { name: "Open Sea.jpg" }).click();
   await expect(page.locator(".viewer-title")).toHaveText("Sea.jpg");
   await page
@@ -339,4 +342,30 @@ test("photo prefetch waits for the current image and video compatibility retries
     clientY: 223,
   });
   await expect(page.locator(".viewer-title")).toHaveText("Sea.jpg");
+});
+
+test("public browsing hides owner controls and keeps private pages behind unlock", async ({ page }) => {
+  await setup(page);
+  const ownerRequests: string[] = [];
+  page.on("request", req => {
+    const path = new URL(req.url()).pathname;
+    if (/^\/api\/(?:settings|status|duplicates)/.test(path)) ownerRequests.push(path);
+  });
+  await page.route("**/api/session", route => route.fulfill({ json: {
+    unlocked: false, sections: [{ id: "sfw", name: "All media", visible: true, isPrivate: false }],
+  }}));
+  await page.addInitScript(() => localStorage.setItem("home-gallery-route", "/nsfw?view=albums&album=Secret"));
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Unlock Gallery" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Favorite Cliff.jpg" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open Cliff.jpg" }).click();
+  await page.getByRole("button", { name: "Media details", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Save tags" })).toHaveCount(0);
+  await page.goto("/library?view=albums&album=Secret&albumId=missing");
+  await expect(page.getByText("This album is unavailable in public view.")).toBeVisible();
+  await page.goto("/settings/sections");
+  await expect(page.getByRole("link", { name: "Unlock Gallery" }).first()).toHaveAttribute("href", /next=%2Fsettings%2Fsections/);
+  await expect(page.getByRole("button", { name: "Add section" })).toHaveCount(0);
+  expect(ownerRequests).toEqual([]);
 });

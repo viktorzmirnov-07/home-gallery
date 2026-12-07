@@ -9,7 +9,7 @@ public class HostTests
 {
     [Theory]
     [InlineData("GET", "localhost:18150", "127.0.0.1", "fixture", "", true)]
-    [InlineData("GET", "localhost:18150", "127.0.0.1", "", "", false)]
+    [InlineData("GET", "localhost:18150", "127.0.0.1", "", "", true)]
     [InlineData("GET", "localhost:18150", "192.0.2.1", "fixture", "", false)]
     [InlineData("GET", "example.invalid:18150", "127.0.0.1", "fixture", "", false)]
     [InlineData("POST", "127.0.0.1:18150", "127.0.0.1", "fixture", "http://localhost:9000", false)]
@@ -34,6 +34,8 @@ public class HostTests
             var context = new DefaultHttpContext();
             context.Request.Method = method;
             context.Request.Host = new HostString(host);
+            context.Connection.LocalIpAddress = IPAddress.Loopback;
+            context.Connection.LocalPort = 18150;
             context.Connection.RemoteIpAddress = IPAddress.Parse(clientIp);
             context.Request.Headers["X-Hub-Internal-Key"] = key;
             context.Request.Headers.Origin = origin;
@@ -75,7 +77,8 @@ public class HostTests
         {
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Gallery:Root"] = folder.FullName
+                ["Gallery:Root"] = folder.FullName,
+                ["Gallery:Mode"] = "Demo"
             }).Build();
             Assert.Throws<InvalidDataException>(() => new GalleryHost(configuration));
         }

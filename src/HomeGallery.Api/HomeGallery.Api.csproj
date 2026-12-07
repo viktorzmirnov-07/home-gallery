@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <InternalsVisibleTo Include="HomeGallery.Tests" />
     <ProjectReference Include="../HomeGallery.Application/HomeGallery.Application.csproj" />
     <ProjectReference Include="../HomeGallery.Infrastructure/HomeGallery.Infrastructure.csproj" />
     <Content Include="../../frontend/dist/**/*" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

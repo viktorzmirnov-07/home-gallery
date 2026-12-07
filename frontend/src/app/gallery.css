@@ -131,6 +131,7 @@ body:has(> .hub-nav) .app {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.album-access.MuiIconButton-root,
 .media-fav.MuiIconButton-root,
 .duration {
   position: absolute;
@@ -138,11 +139,13 @@ body:has(> .hub-nav) .app {
   color: white;
   border: 1px solid #ffffff26;
 }
+.album-access.MuiIconButton-root,
 .media-fav.MuiIconButton-root {
   top: 6px;
   right: 6px;
   padding: 5px;
 }
+.album-access.MuiIconButton-root:hover,
 .media-fav.MuiIconButton-root:hover {
   background: #344155;
 }

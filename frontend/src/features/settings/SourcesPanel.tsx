@@ -29,16 +29,18 @@ import {
 } from "@mui/icons-material";
 import { errorText } from "../../app/api";
 import { notice, useAppDispatch } from "../../app/store";
-import { scopeLabels } from "../catalog/types";
 import { SourceDialog } from "./SourceDialog";
 import {
   useRemoveSourceMutation,
+  useSectionsQuery,
   useSourcesQuery,
   type Source,
   type SourceInput,
 } from "./settingsApi";
 
 export const SourcesPanel = () => {
+  const { data: sections = [] } = useSectionsQuery();
+  const labels = new Map(sections.map(s => [s.id, s.name]));
   const { data, isLoading, isError, error, refetch } = useSourcesQuery();
   const [adding, setAdding] = useState<SourceInput["kind"] | null>(null);
   const [target, setTarget] = useState<Source | null>(null);
@@ -149,12 +151,12 @@ export const SourcesPanel = () => {
                               sx={{ fontWeight: 600 }}
                               variant="body2"
                             >
-                              {source.name || scopeLabels[source.scope]}
+                              {source.name || labels.get(source.scope)}
                             </Typography>
                             <Chip
                               size="small"
                               variant="outlined"
-                              label={scopeLabels[source.scope]}
+                              label={labels.get(source.scope)}
                             />
                             {!source.available && (
                               <Chip

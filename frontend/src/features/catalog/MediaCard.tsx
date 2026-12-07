@@ -12,9 +12,10 @@ import {
   ImageNotSupportedOutlined,
   PlayArrowRounded,
 } from "@mui/icons-material";
+import { useUnlocked } from "../../app/access";
 import { useMediaActions } from "./useMediaActions";
 import { describeMediaDate } from "./mediaDate";
-import { mediaUrl, mediaTime, scopeLabels, type MediaItem } from "./types";
+import { mediaUrl, mediaTime, type MediaItem } from "./types";
 export const Cover = ({ row }: { row: Pick<MediaItem, "id" | "mtime"> }) => {
   const [failed, setFailed] = useState(false);
   return (
@@ -37,11 +38,14 @@ export const Cover = ({ row }: { row: Pick<MediaItem, "id" | "mtime"> }) => {
 export const MediaCard = ({
   item,
   open,
+  sectionName,
 }: {
+  sectionName: string;
   item: MediaItem;
   open: () => void;
 }) => {
   const actions = useMediaActions();
+  const unlocked = useUnlocked();
   const date = describeMediaDate(item);
   return (
     <Card className="media-card" variant="outlined">
@@ -70,13 +74,13 @@ export const MediaCard = ({
                 {date.day}
               </time>
             )}
-            <span className="ellip" title={item.album || scopeLabels[item.scope]}>
-              {item.album || scopeLabels[item.scope]}
+            <span className="ellip" title={item.album || sectionName}>
+              {item.album || sectionName}
             </span>
           </Typography>
         </div>
       </CardActionArea>
-      <Tooltip title={item.favorite ? "Remove favorite" : "Add favorite"}>
+      {unlocked && <Tooltip title={item.favorite ? "Remove favorite" : "Add favorite"}>
         <IconButton
           size="small"
           className="media-fav"
@@ -91,7 +95,7 @@ export const MediaCard = ({
             <FavoriteBorder fontSize="small" />
           )}
         </IconButton>
-      </Tooltip>
+      </Tooltip>}
     </Card>
   );
 };

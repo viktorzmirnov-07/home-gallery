@@ -1,3 +1,4 @@
+import { useSectionsQuery } from "../settings/settingsApi";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -280,6 +281,7 @@ const Comparison = ({
   );
 };
 const Duplicates = () => {
+  const { data: sections = [] } = useSectionsQuery();
   const { key, state } = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -343,15 +345,8 @@ const Duplicates = () => {
             onChange={(e) => setScope(e.target.value)}
             disabled={data?.active}
           >
-            {["all", "sfw", "nsfw"].map((s) => (
-              <MenuItem value={s} key={s}>
-                {s === "all"
-                  ? "All folders"
-                  : s === "sfw"
-                    ? "All media"
-                    : "NSFW"}
-              </MenuItem>
-            ))}
+            <MenuItem value="all">All folders</MenuItem>
+            {sections.map(s => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
           </TextField>
           <TextField
             type="number"

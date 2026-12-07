@@ -237,6 +237,8 @@ public sealed class VisionProviderTests
             using var unusedComfy = fake.CreateClient("comfy");
             var job = new TaggingService(catalog, new SyntheticFrames(), options,
                 new VisionClient(unusedComfy, options), settings, new ProviderVisionClient(fake, options), NullLogger<TaggingService>.Instance);
+            var localOnly = catalog.SaveSection(null, new("Work"));
+            Assert.Throws<InvalidOperationException>(() => job.Start(localOnly.Id, false, "openai", "test"));
             Assert.Throws<InvalidOperationException>(() => job.Start("nsfw", false, "openai", "test"));
             Assert.False(job.Status.Active);
             Assert.Equal(0, requests);
@@ -258,7 +260,7 @@ public sealed class VisionProviderTests
     {
         public Task<IReadOnlyList<byte[]>> GetTagFramesAsync(MediaItem item, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<byte[]>>([[1, 2, 3]]);
-        public Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken ct) => throw new NotSupportedException();
+        public Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken ct, bool publicOnly = false) => throw new NotSupportedException();
         public Task<string> GetThumbnailAsync(MediaItem item, CancellationToken ct) => throw new NotSupportedException();
         public Task<MediaStatus> GetStatusAsync(CancellationToken ct) => throw new NotSupportedException();
         public VideoPreparation StartVideoPreparation(string scope) => throw new NotSupportedException();

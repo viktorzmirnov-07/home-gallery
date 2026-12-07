@@ -41,7 +41,7 @@ public sealed class DuplicateScanner : IAsyncDisposable
 
     public DuplicateStatus Start(string scope, int threshold)
     {
-        if (scope is not ("all" or "sfw" or "nsfw" or "comics") || threshold is < 80 or > 100)
+        if (scope != "all" && !catalog.GetSections().Any(section => section.Id == scope) || threshold is < 80 or > 100)
             throw new ArgumentException("Choose a library scope and a visual match from 80 to 100 percent.");
         lock (gate)
         {

@@ -15,4 +15,5 @@ public sealed record MediaItem(string Id, string Rel, string Kind, string Scope,
 public sealed record TrashReceipt(string Token, string Id);
 public sealed record AlbumNode(string Name, string AlbumId, string? ParentId);
 public sealed record LinkedAlbum(string Scope, AlbumNode Node);
-public sealed record CatalogSnapshot(long Revision, IReadOnlyList<MediaItem> Items, IReadOnlyList<LinkedAlbum>? LinkedAlbums = null);
+public sealed record CatalogSnapshot(long Revision, IReadOnlyList<MediaItem> Items, IReadOnlyList<LinkedAlbum>? LinkedAlbums = null,
+    IReadOnlySet<string>? PrivateAlbumIds = null);

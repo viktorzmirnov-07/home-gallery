@@ -4,7 +4,7 @@ namespace HomeGallery.Application.Media;
 
 public interface IMediaService
 {
-    Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken cancellationToken);
+    Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken cancellationToken, bool publicOnly = false);
     Task<string> GetThumbnailAsync(MediaItem item, CancellationToken cancellationToken);
     Task<IReadOnlyList<byte[]>> GetTagFramesAsync(MediaItem item, CancellationToken cancellationToken);
     Task<MediaStatus> GetStatusAsync(CancellationToken cancellationToken);

@@ -1,4 +1,3 @@
-using System.Net;
 using HomeGallery.Api;
 using HomeGallery.Api.Endpoints;
 using HomeGallery.Api.Hosting;
@@ -9,14 +8,18 @@ using HomeGallery.Infrastructure.Media;
 using HomeGallery.Infrastructure.Tagging;
 
 var maintenance = args.FirstOrDefault() == "deduplicate";
+var passwordCommand = args.FirstOrDefault() is "set-password" or "setup-password";
+var configurationArgs = maintenance ? Array.Empty<string>() : passwordCommand ? args.Skip(1).ToArray() : args;
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
-    Args = maintenance ? [] : args,
+    Args = configurationArgs,
     ContentRootPath = AppContext.BaseDirectory,
     WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
 });
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true).AddEnvironmentVariables();
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true).AddEnvironmentVariables().AddCommandLine(configurationArgs);
 var host = new GalleryHost(builder.Configuration);
+var password = new GalleryPassword(host.Paths.State);
+if (passwordCommand) return password.Prompt(args[0] == "setup-password");
 var vision = builder.Configuration.GetSection("Tagging").Get<TaggerOptions>() ?? new();
 vision.Validate();
 Directory.CreateDirectory(host.Paths.State);
@@ -24,9 +27,10 @@ using var owner = new FileStream(Path.Combine(host.Paths.State, ".home-gallery.l
     FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.Listen(IPAddress.Loopback, host.Port);
+    host.Listener.Bind(options);
     options.Limits.MaxRequestBodySize = 1024 * 1024;
 });
+builder.Services.AddGallerySignIn(password, host);
 builder.Services.AddSingleton(host.Paths);
 builder.Services.AddGalleryCatalog();
 builder.Services.AddSingleton<DirectoryBrowser>();
@@ -36,24 +40,8 @@ builder.Services.AddVisionTagging(vision, host.Paths);
 await using var app = builder.Build();
 if (maintenance) return await CatalogMaintenance.RunAsync(app.Services, args, CancellationToken.None);
 app.Use(host.AuthenticateAsync);
-app.Use(async (context, next) =>
-{
-    try { await next(context); }
-    catch (Exception ex) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
-    {
-        var code = ex switch
-        {
-            BadHttpRequestException bad => bad.StatusCode,
-            KeyNotFoundException or FileNotFoundException or DirectoryNotFoundException => 404,
-            ArgumentException or InvalidDataException => 400,
-            InvalidOperationException or IOException => 409,
-            _ => 500
-        };
-        if (code == 500) app.Logger.LogError(ex, "Gallery request failed.");
-        context.Response.StatusCode = code;
-        await context.Response.WriteAsJsonAsync(new { error = code == 500 ? "Gallery request failed." : ex.Message });
-    }
-});
+app.UseGallerySignIn();
+app.UseGalleryErrors();
 app.UseDefaultFiles();
 // App Manager rewrites strings in legacy text/javascript responses. React Router paths
 // inside the bundle must be delivered verbatim at both the root and the module mount.
@@ -61,6 +49,7 @@ var staticTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeP
 staticTypes.Mappings[".js"] = "application/ecmascript";
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticTypes });
 app.MapCatalogEndpoints();
+app.MapAlbumPrivacy();
 app.MapDirectoryBrowser();
 app.MapMediaEndpoints();
 app.MapVisionEndpoints();
@@ -85,7 +74,9 @@ app.MapPost("/api/tag/start", (TagRequest body, TaggingService tagging) =>
     tagging.Start(body.Scope ?? "", body.Retag, body.Provider, body.Model));
 app.MapPost("/api/tag/stop", (TaggingService tagging) => { tagging.RequestStop(); return Results.Ok(new { ok = true }); });
 // History links may be opened directly, including comic names with periods or slashes.
-foreach (var section in new[] { "library", "sfw", "nsfw", "favorites", "albums", "comics", "duplicates", "tools", "settings" })
+foreach (var section in new[] { "sections", "library", "sfw", "nsfw", "favorites", "albums", "comics" })
+    app.MapFallbackToFile($"/{section}/{{**path}}", "index.html").AllowAnonymous();
+foreach (var section in new[] { "duplicates", "tools", "settings" })
     app.MapFallbackToFile($"/{section}/{{**path}}", "index.html");
 await app.RunAsync();
 return 0;

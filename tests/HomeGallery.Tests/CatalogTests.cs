@@ -198,7 +198,7 @@ public sealed class CatalogTests : IDisposable
     private sealed class ThumbnailFixture(IGalleryCatalog catalog) : IMediaService
     {
         public Task<string> GetThumbnailAsync(MediaItem item, CancellationToken ct) => Task.FromResult(catalog.GetPath(item));
-        public Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken ct) => throw new NotSupportedException();
+        public Task<MediaResponse> OpenAsync(string id, string mode, bool prefetch, CancellationToken ct, bool publicOnly = false) => throw new NotSupportedException();
         public Task<IReadOnlyList<byte[]>> GetTagFramesAsync(MediaItem item, CancellationToken ct) => throw new NotSupportedException();
         public Task<MediaStatus> GetStatusAsync(CancellationToken ct) => throw new NotSupportedException();
         public VideoPreparation StartVideoPreparation(string scope) => throw new NotSupportedException();
