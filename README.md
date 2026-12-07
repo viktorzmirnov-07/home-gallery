@@ -52,6 +52,14 @@ Thumbnails, display JPEGs, video frames and playable video copies live under the
 
 ## Run independently
 
+For a quiet Windows launch, point the installer at your published app. Run this from the repository under the Windows account that owns the catalog:
+
+```powershell
+.\scripts\windows\Install-QuietLauncher.ps1 -PublishDirectory C:\Apps\HomeGallery
+```
+
+Open **Home Gallery** from Start. Its on-demand task starts the server in the background, then the shortcut opens your browser. **Set Home Gallery Password** opens the interactive password prompt. Use `-Port` to select a port other than 8091. The installer keeps your published app configuration and writes the server log to `%LOCALAPPDATA%\HomeGallery\launcher\standalone.log`. After moving a publish folder, rerun the installer with its new path.
+
 Run the published app under the Windows account that owns the catalog. With an existing installation, keep its local configuration file and set the same media root and state directory. In the published directory, run these commands:
 
 ```powershell
