@@ -249,3 +249,79 @@ test("phone switches local and cloud profiles and requires cloud tagging confirm
       retag: false,
     });
 });
+
+test("compare vision rates without a key, save a listed or custom model, and switch providers", async ({
+  page,
+}) => {
+  const { captures, starts } = await mock(page);
+  const externalRequests: string[] = [];
+  await page.route(
+    (url) =>
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && url.hostname !== "127.0.0.1"),
+    async (route) => {
+      externalRequests.push(route.request().url());
+      await route.abort();
+    },
+  );
+  await page.goto("/#/settings/vision");
+  const selectProvider = async (name: string) => {
+    await page.getByRole("combobox", { name: "Provider", exact: true }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  await selectProvider("OpenAI");
+  const prices = page.getByRole("table", { name: "Vision model pricing" });
+  await expect(
+    prices.getByRole("columnheader", { name: "Input", exact: true }),
+  ).toBeVisible();
+  await expect(
+    prices.getByRole("columnheader", { name: "Output", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/USD.*(million|1M)|(million|1M).*USD/i).first(),
+  ).toBeVisible();
+  const luna = prices.getByRole("radio", { name: /GPT.?6 Luna/i });
+  const lunaRow = prices.getByRole("row", { name: /GPT.?6 Luna/i });
+  await expect(lunaRow.getByRole("cell")).toHaveText(["$0.10", "$0.50"]);
+  await expect(prices.getByRole("radio", { name: /Terra/i })).toBeVisible();
+  const pricingLink = page.getByRole("link", { name: "Provider pricing" });
+  await expect(pricingLink).toHaveAttribute(
+    "href",
+    /^https:\/\/(?:[a-z]+\.)?openai\.com\//,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const output = await prices
+    .getByRole("columnheader", { name: "Output", exact: true })
+    .boundingBox();
+  expect(output).not.toBeNull();
+  expect(output!.x + output!.width).toBeLessThanOrEqual(391);
+  await luna.check();
+  await page.getByRole("button", { name: "Save vision settings" }).click();
+  await expect
+    .poll(() => captures[0])
+    .toMatchObject({ provider: "openai", model: "gpt-6-luna" });
+
+  await page.getByRole("radio", { name: "Custom model ID" }).check();
+  const custom = page.getByRole("textbox", { name: "Vision model ID" });
+  await custom.fill("private-vision-fixture");
+  await expect(
+    page.getByText(/pricing unavailable for this model ID/i),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save vision settings" }).click();
+  await expect
+    .poll(() => captures[1])
+    .toMatchObject({ provider: "openai", model: "private-vision-fixture" });
+  await selectProvider("Claude");
+  await expect(
+    prices.getByRole("radio", { name: /Haiku/i }).first(),
+  ).toBeVisible();
+  await expect(luna).toHaveCount(0);
+  await expect(pricingLink).toHaveAttribute(
+    "href",
+    /^https:\/\/(?:[a-z]+\.)*(?:anthropic|claude)\.com\//,
+  );
+  await selectProvider("OpenAI");
+  await expect(custom).toHaveValue("private-vision-fixture");
+  expect(starts).toHaveLength(0);
+  expect(externalRequests).toEqual([]);
+});

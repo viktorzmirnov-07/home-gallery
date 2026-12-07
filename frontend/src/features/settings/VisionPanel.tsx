@@ -22,6 +22,7 @@ import {
 import { errorText } from "../../app/api";
 import { notice, useAppDispatch } from "../../app/store";
 import { galleryPath } from "../catalog/types";
+import { CloudModelPicker } from "./CloudModelPicker";
 import {
   useLazyOllamaModelsQuery,
   useVisionQuery,
@@ -98,8 +99,8 @@ const ProviderForm = ({
               provider.label +
               ". API usage may incur charges."
             : ollama
-              ? "Ollama processes image previews and video frames on the Gallery PC."
-              : "ComfyUI uses the installed local vision workflow and shares the Bridge GPU."}
+              ? "Ollama processes images on the Gallery PC without API token charges."
+              : "ComfyUI uses the local Bridge GPU without API token charges."}
         </Typography>
         {ollama && (
           <TextField
@@ -187,13 +188,10 @@ const ProviderForm = ({
               )}
             </Box>
           ) : (
-            <TextField
-              fullWidth
-              label="Vision model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              helperText="Enter a model ID that accepts images."
-              required
+            <CloudModelPicker
+              provider={provider.id}
+              model={model}
+              onChange={setModel}
             />
           ))}
         {provider.cloud && (
