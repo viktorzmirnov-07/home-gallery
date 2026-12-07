@@ -5,6 +5,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useParams,
 } from "react-router-dom";
 import {
   Alert,
@@ -27,7 +28,6 @@ import {
   FavoriteBorder,
   MenuBookOutlined,
   LayersOutlined,
-  FolderCopyOutlined,
   BuildOutlined,
   Menu,
   Close,
@@ -48,12 +48,21 @@ const navigation = [
   { to: "/library", label: "All media", icon: PhotoLibraryOutlined },
   { to: "/favorites", label: "Favorites", icon: FavoriteBorder },
   { to: "/nsfw", label: "NSFW", icon: VisibilityOffOutlined },
-  { to: "/albums", label: "Albums", icon: FolderCopyOutlined },
   { to: "/comics", label: "Comics", icon: MenuBookOutlined },
   { to: "/duplicates", label: "Duplicates", icon: LayersOutlined },
   { to: "/tools", label: "Library tools", icon: BuildOutlined },
   { to: "/settings", label: "Settings", icon: SettingsOutlined },
 ];
+const LegacyAlbumRedirect = () => {
+  const { album } = useParams();
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const nsfw = params.get("scope") === "nsfw" || (album && !params.has("scope"));
+  params.delete("scope");
+  params.set("view", "albums");
+  if (album) params.set("album", album);
+  return <Navigate replace to={`${nsfw ? "/nsfw" : "/library"}?${params}`} />;
+};
 export const App = () => {
   const [open, setOpen] = useState(false),
     location = useLocation(),
@@ -83,6 +92,8 @@ export const App = () => {
     if (location.pathname === "/") return;
     const params = new URLSearchParams(location.search);
     params.delete("item");
+    params.delete("panel");
+    params.delete("review");
     try {
       localStorage.setItem(
         "home-gallery-route",
@@ -109,7 +120,7 @@ export const App = () => {
       <List component="nav" aria-label="Gallery navigation">
         {navigation.map(({ to, label, icon: Icon }) => (
           <Box key={to}>
-            {to === "/albums" || to === "/duplicates" ? (
+            {to === "/comics" || to === "/duplicates" ? (
               <Divider sx={{ my: 1 }} />
             ) : null}
             <ListItemButton
@@ -157,12 +168,12 @@ export const App = () => {
               path="/sfw"
               element={<Navigate replace to={"/library" + location.search} />}
             />
-            {["/library", "/favorites", "/nsfw", "/albums/:album"].map(
+            {["/library", "/favorites", "/nsfw"].map(
               (path) => (
                 <Route key={path} path={path} element={<Library />} />
               ),
             )}
-            <Route path="/albums" element={<Albums />} />
+            <Route path="/albums/:album?" element={<LegacyAlbumRedirect />} />
             <Route path="/comics" element={<Albums comics />} />
             <Route path="/comics/:album" element={<Comics />} />
             <Route path="/duplicates" element={<Duplicates />} />

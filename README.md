@@ -25,13 +25,13 @@ Both scripts accept `-DotNet` for a specific SDK executable. Use `-OutputDirecto
 | `frontend/src/features` | Library, albums, comic reader, media viewer, duplicate review and background tools |
 | `tests/HomeGallery.Tests` | .NET tests using generated files and synthetic service responses |
 
-The frontend uses React, TypeScript, Material UI, React Router, Redux Toolkit, RTK Query, Yet Another React Lightbox and Plyr. The API serves the compiled frontend from the same origin. Hash routes and relative assets support the App Manager module mount.
+The frontend uses React, TypeScript, Material UI, React Router, Redux Toolkit, RTK Query, Yet Another React Lightbox and Plyr. App Manager serves the Gallery under `/gallery/`; the standalone preview serves it at the site root. Sections, album selections and open media can be bookmarked and revisited with the browser’s Back and Forward buttons. Older hash links still open their destination.
 
 ## Library behavior
 
 Open **Settings** to connect scan folders and assign them to **All media**, **NSFW** or **Comics**. All media shows the folders assigned to the former SFW section. On first run Gallery registers the existing `sfw`, `nsfw` and `comics` folders beneath the initial library root. Comic folders retain their nested names and natural page order. In the preview, external folders you explicitly connect support browsing, favorites and tags. Their original files are protected from Gallery’s trash and duplicate-removal actions.
 
-To make a folder an album, open **Albums** and add its directory. Set the subalbum depth to control how much of the folder tree appears. With `2022/Travel/Rome`, depth zero gives one combined album, depth one exposes **Travel**, and depth two also exposes **Rome**. You can adjust the depth in Settings later. The parent includes media from its descendants.
+In **All media** or **NSFW**, switch between **Full view** for individual photos and videos and **Album view** for that section’s albums. To make a folder an album, choose **Add album folder**. Open an album and choose **Edit album depth** to change how many levels of subalbums appear. With `2022/Travel/Rome`, depth zero gives one combined album, depth one exposes **Travel**, and depth two also exposes **Rome**. The parent includes media from its descendants.
 
 Thumbnails, display JPEGs, video frames and playable video copies live under the state directory. Opening or preparing a video preserves its original. Duplicate scanning produces review groups. Moving an item to trash returns an undo token. The separate offline command `deduplicate` reports byte-identical duplicates. `deduplicate --execute` explicitly moves verified copies to recoverable trash, and `deduplicate --restore JOURNAL` restores them. Run maintenance with the gallery stopped and the same root and state configuration.
 

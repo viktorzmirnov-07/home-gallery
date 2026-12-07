@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -30,7 +31,13 @@ import {
   useUndoMutation,
 } from "../../app/api";
 import { mediaUrl, type DuplicateGroup } from "../catalog/types";
-import { keepSide, openGroup, type Review } from "./review";
+import {
+  keepSide,
+  openGroup,
+  restoreReview,
+  saveReview,
+  type ReviewSession,
+} from "./review";
 const Side = ({
   id,
   side,
@@ -109,17 +116,27 @@ const Side = ({
   );
 };
 const Comparison = ({
-  groups,
+  available,
+  entry,
+  target,
   close,
 }: {
-  groups: DuplicateGroup[];
+  available: DuplicateGroup[];
+  entry: string;
+  target: string;
   close: () => void;
 }) => {
-  const [review, setReview] = useState(() => openGroup(groups)),
-    [recovery, setRecovery] = useState<{
-      token: string;
-      previous: Review;
-    } | null>(null);
+  const [session, setSession] = useState(() =>
+    restoreReview(entry, available, target),
+  );
+  const { groups, review, recovery } = session;
+  const advance = useCallback(
+    (next: ReviewSession) => {
+      saveReview(entry, target, next);
+      setSession(next);
+    },
+    [entry, target],
+  );
   const [loaded, setLoaded] = useState<Record<string, boolean>>({}),
     [failure, setFailure] = useState(""),
     [trash, trashState] = useTrashMutation(),
@@ -142,15 +159,18 @@ const Comparison = ({
         const { token } = await trash(
           side === "left" ? review.right : review.left,
         ).unwrap();
-        setRecovery({ token, previous: review });
-        setReview(keepSide(groups, review, side));
+        advance({
+          groups,
+          review: keepSide(groups, review, side),
+          recovery: { token, previous: review },
+        });
       } catch (e) {
         setFailure(errorText(e));
       } finally {
         lock.current = false;
       }
     },
-    [review, ready, groups, trash, loaded],
+    [review, ready, groups, trash, loaded, advance],
   );
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -216,7 +236,11 @@ const Comparison = ({
             </div>
           </>
         ) : (
-          <Typography>No more pairs in this review.</Typography>
+          <Typography>
+            {groups.length || target === "all"
+              ? "No more pairs in this review."
+              : "This duplicate group is no longer available."}
+          </Typography>
         )}
         {failure && <Alert severity="error">{failure}</Alert>}
       </DialogContent>
@@ -229,8 +253,7 @@ const Comparison = ({
             lock.current = true;
             try {
               await undo(recovery.token).unwrap();
-              setReview(recovery.previous);
-              setRecovery(null);
+              advance({ groups, review: recovery.previous, recovery: null });
               setFailure("");
             } catch (e) {
               setFailure(errorText(e));
@@ -245,7 +268,9 @@ const Comparison = ({
           <Button
             endIcon={<SkipNextOutlined />}
             disabled={busy}
-            onClick={() => setReview(openGroup(groups, review.group + 1))}
+            onClick={() =>
+              advance({ ...session, review: openGroup(groups, review.group + 1) })
+            }
           >
             Next group
           </Button>
@@ -255,6 +280,27 @@ const Comparison = ({
   );
 };
 const Duplicates = () => {
+  const { key, state } = useLocation();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const target = params.get("review");
+  const open = (selection: string) => {
+    const next = new URLSearchParams(params);
+    next.set("review", selection);
+    setParams(next, {
+      state: { duplicateReviewOpener: true },
+      preventScrollReset: true,
+    });
+  };
+  const close = () => {
+    if (state?.duplicateReviewOpener) {
+      void navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.delete("review");
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
   const { data, currentData, isLoading, error, refetch } = useDupesQuery(
       undefined,
       { pollingInterval: 3500, skipPollingIfUnfocused: true },
@@ -269,8 +315,7 @@ const Duplicates = () => {
       } catch {
         return 95;
       }
-    }),
-    [snapshot, setSnapshot] = useState<DuplicateGroup[] | null>(null);
+    });
   const valid = Number.isFinite(limit) && limit >= 80 && limit <= 100,
     groups = currentData?.groups ?? [];
   return (
@@ -371,7 +416,7 @@ const Duplicates = () => {
         {groups.length > 0 && (
           <Button
             startIcon={<CompareOutlined />}
-            onClick={() => setSnapshot(groups)}
+            onClick={() => open("all")}
           >
             Review all
           </Button>
@@ -399,7 +444,7 @@ const Duplicates = () => {
                     {g.ids.length} files
                   </Typography>
                 </div>
-                <Button onClick={() => setSnapshot([g])}>Compare</Button>
+                <Button onClick={() => open(g.ids[0])}>Compare</Button>
               </div>
             </Paper>
           ))}
@@ -410,8 +455,14 @@ const Duplicates = () => {
           <Typography variant="body1">No duplicate groups to review</Typography>
         </Paper>
       )}
-      {snapshot && (
-        <Comparison groups={snapshot} close={() => setSnapshot(null)} />
+      {target !== null && currentData && (
+        <Comparison
+          key={key}
+          entry={key}
+          target={target}
+          available={groups}
+          close={close}
+        />
       )}
     </>
   );

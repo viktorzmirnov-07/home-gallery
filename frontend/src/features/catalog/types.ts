@@ -126,7 +126,7 @@ export const withFilters = (
   return p.toString();
 };
 export const appBase = (path: string) =>
-  path.replace(/\/(?:index\.html)?$/, "").replace(/^\/$/, "");
+  path.match(/^\/(?:modules\/gallery|gallery)(?=\/|$)/)?.[0] ?? "";
 export const galleryPath = (path: string) =>
   appBase(window.location.pathname) + "/" + path;
 export const mediaUrl = (row: Pick<MediaItem, "id" | "mtime">, mode = "view") =>

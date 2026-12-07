@@ -84,6 +84,9 @@ app.MapGet("/api/status", async (IGalleryCatalog catalog, IMediaService media, D
 app.MapPost("/api/tag/start", (TagRequest body, TaggingService tagging) =>
     tagging.Start(body.Scope ?? "", body.Retag, body.Provider, body.Model));
 app.MapPost("/api/tag/stop", (TaggingService tagging) => { tagging.RequestStop(); return Results.Ok(new { ok = true }); });
+// History links may be opened directly, including comic names with periods or slashes.
+foreach (var section in new[] { "library", "sfw", "nsfw", "favorites", "albums", "comics", "duplicates", "tools", "settings" })
+    app.MapFallbackToFile($"/{section}/{{**path}}", "index.html");
 await app.RunAsync();
 return 0;
 

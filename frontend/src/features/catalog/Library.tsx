@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   useLocation,
-  useParams,
+  useNavigate,
   useSearchParams,
 } from "react-router-dom";
 import {
@@ -17,6 +17,8 @@ import {
   Paper,
   Skeleton,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import {
@@ -37,6 +39,7 @@ import { type Kind, type Scope, type Sort, type Filters } from "./types";
 import { MediaCard } from "./MediaCard";
 import { TagFilters } from "./TagFilters";
 import { AlbumTree } from "../albums/AlbumTree";
+const Albums = lazy(() => import("../albums/Albums"));
 const Viewer = lazy(() => import("../viewer/Viewer"));
 const sortOptions = {
   newest: "Newest first",
@@ -46,25 +49,25 @@ const sortOptions = {
   "duration-desc": "Longest first",
 };
 export const Library = () => {
-  const { pathname } = useLocation(),
-    { album } = useParams(),
+  const { pathname, state } = useLocation(),
+    navigate = useNavigate(),
     [params, setParams] = useSearchParams();
   const { kind, sort } = useAppSelector((s) => s.view),
     dispatch = useAppDispatch();
+  const section = pathname.replace(/\/+$/, "");
+  const scopedLibrary = section === "/library" || section === "/nsfw";
+  const albumView = scopedLibrary && params.get("view") === "albums";
+  const album = albumView ? params.get("album") || undefined : undefined;
+  const albumIndex = albumView && !album;
   const title =
     album ??
     ({
       "/library": "All media",
       "/nsfw": "NSFW",
       "/favorites": "Favorites",
-    }[pathname] ||
+    }[section] ||
       "Library");
-  const scope: Scope =
-    pathname === "/library" || (album && params.get("scope") === "sfw")
-      ? "sfw"
-      : pathname === "/nsfw" || album
-        ? "nsfw"
-        : "all";
+  const scope: Scope = section === "/library" ? "sfw" : section === "/nsfw" ? "nsfw" : "all";
   const albumId = album ? params.get("albumId") || undefined : undefined;
   const exactAlbum = !!albumId && params.get("direct") === "1";
   const q = params.get("q") ?? "",
@@ -79,7 +82,7 @@ export const Library = () => {
     setSearch(q);
   }, [q]);
   useEffect(() => {
-    if (search === q) return;
+    if (albumIndex || search === q) return;
     const timer = setTimeout(
       () =>
         setParams(
@@ -94,7 +97,7 @@ export const Library = () => {
       250,
     );
     return () => clearTimeout(timer);
-  }, [search, q, setParams]);
+  }, [albumIndex, search, q, setParams]);
   const filters: Filters = useMemo(
     () => ({
       scope,
@@ -105,17 +108,17 @@ export const Library = () => {
       albumId,
       exactAlbum,
       tags,
-      favorites: pathname === "/favorites",
+      favorites: section === "/favorites",
     }),
-    [scope, kind, sort, q, album, albumId, exactAlbum, tags, pathname],
+    [scope, kind, sort, q, album, albumId, exactAlbum, tags, section],
   );
-  const result = useMediaInfiniteQuery(filters);
+  const result = useMediaInfiniteQuery(albumIndex ? skipToken : filters);
   const items = useMemo(
     () => result.currentData?.pages.flatMap((p) => p.items) ?? [],
     [result.currentData],
   );
   const total = result.currentData?.pages[0]?.total,
-    selected = params.get("item");
+    selected = albumIndex ? null : params.get("item");
   const detail = useItemQuery(
     selected && !items.some((i) => i.id === selected) ? selected : skipToken,
   );
@@ -126,16 +129,25 @@ export const Library = () => {
         : items,
     [detail.currentData, items, selected],
   );
-  const changeItem = (id: string | null, replace = false) => {
-    setParams(
-      (p) => {
-        const n = new URLSearchParams(p);
-        if (id) n.set("item", id);
-        else n.delete("item");
-        return n;
-      },
-      { replace, preventScrollReset: true },
-    );
+  const changeItem = (id: string | null) => {
+    if (id === selected) return;
+    const depth = state?.galleryViewerDepth;
+    const hasOpener = Number.isSafeInteger(depth) && depth > 0;
+    if (!id && hasOpener) {
+      void navigate(-depth);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.delete("panel");
+    if (id) next.set("item", id);
+    else next.delete("item");
+    // A directly opened photo has no Gallery entry to return to.
+    const nextDepth = selected ? (hasOpener ? depth + 1 : 0) : 1;
+    setParams(next, {
+      replace: !id,
+      preventScrollReset: true,
+      state: id && nextDepth ? { galleryViewerDepth: nextDepth } : null,
+    });
   };
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -173,32 +185,70 @@ export const Library = () => {
       },
       { replace: true },
     );
-  return (
-    <>
-      <div className="page-head">
-        <div className="inline">
-          {album && (
-            <IconButton
-              component={Link}
-              to="/albums"
-              aria-label="Back to albums"
-            >
-              <ArrowBack />
-            </IconButton>
-          )}
-          <Typography variant="h4" component="h1">
-            {title}
-          </Typography>
-        </div>
-        {total !== undefined && (
+  const header = (
+    <div className="page-head">
+      <div className="inline">
+        {album && (
+          <IconButton
+            component={Link}
+            to={section + "?view=albums"}
+            aria-label="Back to albums"
+          >
+            <ArrowBack />
+          </IconButton>
+        )}
+        <Typography variant="h4" component="h1">
+          {title}
+        </Typography>
+      </div>
+      <div className="inline">
+        {!albumIndex && total !== undefined && (
           <Typography color="text.secondary" variant="body2">
             {total.toLocaleString()} {total === 1 ? "item" : "items"}
           </Typography>
         )}
+        {scopedLibrary && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label="Library view"
+            value={albumView ? "albums" : "full"}
+            onChange={(_, value: "full" | "albums" | null) => {
+              if (!value) return;
+              const next = new URLSearchParams(params);
+              if (value === "albums") next.set("view", value);
+              else next.delete("view");
+              for (const key of ["album", "albumId", "direct", "item", "panel", "find"]) {
+                next.delete(key);
+              }
+              setParams(next);
+            }}
+          >
+            <ToggleButton value="full">Full view</ToggleButton>
+            <ToggleButton value="albums">Album view</ToggleButton>
+          </ToggleButtonGroup>
+        )}
       </div>
-      {albumId && (
+    </div>
+  );
+  if (albumIndex && scope !== "all") {
+    return (
+      <>
+        {header}
+        <Suspense fallback={<Skeleton variant="rounded" height={160} />}>
+          <Albums key={scope} scope={scope} />
+        </Suspense>
+      </>
+    );
+  }
+  return (
+    <>
+      {header}
+      {album && scope !== "all" && (
         <AlbumTree
           id={albumId}
+          name={album}
+          scope={scope}
           direct={exactAlbum}
           onDirect={(value) =>
             setParams((p) => {
@@ -339,8 +389,8 @@ export const Library = () => {
           <Viewer
             items={shown}
             id={selected}
-            close={() => changeItem(null, true)}
-            change={(id) => changeItem(id, true)}
+            close={() => changeItem(null)}
+            change={changeItem}
             more={
               result.hasNextPage && !result.isFetching
                 ? () => {
@@ -354,7 +404,7 @@ export const Library = () => {
       {selected && detail.isError && (
         <Alert
           severity="warning"
-          action={<Button onClick={() => changeItem(null, true)}>Close</Button>}
+          action={<Button onClick={() => changeItem(null)}>Close</Button>}
         >
           This item is unavailable.
         </Alert>

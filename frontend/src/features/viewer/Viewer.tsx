@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -147,9 +148,24 @@ const Viewer = ({
     strip = useAppSelector((s) => s.view.strip),
     actions = useMediaActions();
   const [menu, setMenu] = useState<HTMLElement | null>(null),
-    [panel, setPanel] = useState<"details" | "trash" | null>(null),
+    [confirmTrash, setConfirmTrash] = useState(false),
+    [viewerReady, setViewerReady] = useState(false),
     [hidden, setHidden] = useState(false),
     stripRef = useRef<ThumbnailsRef>(null);
+  const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const detailsOpen = params.get("panel") === "details";
+  const toggleDetails = (open: boolean) => {
+    if (!open && state?.galleryDetailsOpener) {
+      void navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    if (open) next.set("panel", "details");
+    else next.delete("panel");
+    setParams(next, { replace: !open, state: { ...state, galleryDetailsOpener: open } });
+  };
   const slides = useMemo<GallerySlide[]>(
     () =>
       items.map((row) =>
@@ -223,7 +239,7 @@ const Viewer = ({
         open
         index={index}
         close={() => {
-          if (!panel && !menu) close();
+          if (!confirmTrash && !detailsOpen && !menu) close();
         }}
         slides={slides}
         plugins={plugins}
@@ -244,6 +260,8 @@ const Viewer = ({
         }}
         controller={{ closeOnBackdropClick: false }}
         on={{
+          // Mount the details dialog after the lightbox has made its existing siblings inert.
+          entering: () => setViewerReady(true),
           view: ({ index: i }) => {
             if (items[i] && items[i].id !== id) change(items[i].id);
           },
@@ -259,7 +277,7 @@ const Viewer = ({
                 <FavoriteBorder />
               ),
             ),
-            btn("Media details", () => setPanel("details"), <InfoOutlined />),
+            btn("Media details", () => toggleDetails(true), <InfoOutlined />),
             "zoom",
             "fullscreen",
             <Tooltip key="more" title="More actions">
@@ -369,7 +387,7 @@ const Viewer = ({
           disabled={item.originalReadOnly}
           onClick={() => {
             setMenu(null);
-            setPanel("trash");
+            setConfirmTrash(true);
           }}
         >
           <ListItemIcon>
@@ -378,24 +396,24 @@ const Viewer = ({
           {item.originalReadOnly ? "Original is read-only" : "Move to trash"}
         </MenuItem>
       </Menu>
-      {panel === "details" && (
-        <MediaDetails key={id} item={item} close={() => setPanel(null)} />
+      {detailsOpen && viewerReady && (
+        <MediaDetails key={id} item={item} close={() => toggleDetails(false)} />
       )}
-      {panel === "trash" && (
-        <Dialog open sx={{ zIndex: 10003 }} onClose={() => setPanel(null)}>
+      {confirmTrash && (
+        <Dialog open sx={{ zIndex: 10003 }} onClose={() => setConfirmTrash(false)}>
           <DialogTitle>Move to trash?</DialogTitle>
           <DialogContent sx={{ overflowWrap: "anywhere" }}>
             {item.name}
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setPanel(null)}>Cancel</Button>
+            <Button onClick={() => setConfirmTrash(false)}>Cancel</Button>
             <Button
               color="error"
               disabled={actions.busy}
               onClick={async () => {
                 const next = items[index + 1] ?? items[index - 1];
                 if (await actions.remove(item)) {
-                  setPanel(null);
+                  setConfirmTrash(false);
                   if (next) change(next.id);
                   else close();
                 }

@@ -1,9 +1,10 @@
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
-import { HashRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 import { ThemeProvider, createTheme, CssBaseline } from "@mui/material";
 import { store } from "./app/store";
 import { App } from "./app/App";
+import { appBase } from "./features/catalog/types";
 import "./app/gallery.css";
 
 const theme = createTheme({
@@ -33,13 +34,18 @@ const theme = createTheme({
     MuiPaper: { defaultProps: { elevation: 0 } },
   },
 });
+const basename = appBase(window.location.pathname);
+const previousRoute = window.location.hash.slice(1);
+if (/^\/(?:library|sfw|nsfw|albums|favorites|comics|settings|duplicates|tools)(?:[/?]|$)/.test(previousRoute)) {
+  window.history.replaceState(window.history.state, "", basename + previousRoute);
+}
 createRoot(document.getElementById("root")!).render(
   <Provider store={store}>
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <HashRouter>
+      <BrowserRouter basename={basename || "/"}>
         <App />
-      </HashRouter>
+      </BrowserRouter>
     </ThemeProvider>
   </Provider>,
 );

@@ -57,6 +57,8 @@ const setup = async (page: Page) => {
         revision: 1,
         previews: { active: false, thumbnails: p, photos: p },
       };
+    } else if (path === "settings/sources") {
+      data = { sources: [], protectExternalOriginals: true };
     } else if (path === "settings/vision") {
       data = {
         provider: "ollama",
@@ -77,7 +79,7 @@ const setup = async (page: Page) => {
         comicsAlbums: [
           { name: "Series/Part 1", count: 1, cover: "comic", mtime: 1 },
         ],
-        albums: [],
+        albums: [{ name: "Views", scope: "sfw", albumId: "views:", count: 3, cover: "alpha", mtime: 1 }],
         tagGroups: {
           customTags: [["blue", 2]],
           folderTags: [],
@@ -117,6 +119,81 @@ const setup = async (page: Page) => {
     });
   });
 };
+const mountGallery = async (page: Page, mount: string) => {
+  await page.route(`**${mount}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith(`${mount}/assets/`)) {
+      url.pathname = url.pathname.slice(mount.length);
+      await route.fulfill({ response: await route.fetch({ url: url.href }) });
+    } else if (route.request().isNavigationRequest()) {
+      const index = await route.fetch({ url: new URL("/", url).href });
+      const html = (await index.text()).replace(/<base href="\/"\s*\/?>/, `<base href="${mount}/">`);
+      await route.fulfill({ response: index, body: html });
+    } else await route.fallback();
+  });
+};
+
+test("browser history restores the section, album and selected media under /gallery", async ({ page }) => {
+  await setup(page);
+  await mountGallery(page, "/gallery");
+  await page.goto("/gallery/favorites");
+  await page.getByRole("link", { name: "All media", exact: true }).click();
+  await expect(page).toHaveURL(/\/gallery\/library$/);
+  await page.getByRole("button", { name: "Album view" }).click();
+  await page.getByRole("link", { name: /Views/ }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/gallery/library" &&
+    url.searchParams.get("albumId") === "views:" && url.hash === "");
+  const album = await page.url();
+  await page.getByRole("button", { name: "Open Cliff.jpg" }).click();
+  const title = page.locator(".viewer-title");
+  await expect(title).toHaveText("Cliff.jpg");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(title).toHaveText("Sea.jpg");
+  await expect(page).toHaveURL((url) => url.pathname === "/gallery/library" && url.searchParams.get("item") === "beta" && !url.hash);
+  await page.goBack();
+  await expect(title).toHaveText("Cliff.jpg");
+  await page.goBack();
+  await expect(page).toHaveURL(album);
+  await expect(title).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("link", { name: /Views/ })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("searchbox", { name: "Search media" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/gallery\/favorites$/);
+  for (let i = 0; i < 5; i++) await page.goForward();
+  await expect(title).toHaveText("Sea.jpg");
+  await page.reload();
+  await expect(title).toHaveText("Sea.jpg");
+  const viewerUrl = page.url();
+  await page.getByRole("button", { name: "Media details" }).click();
+  const details = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Media details" }) });
+  await expect(details).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("panel") === "details" && url.searchParams.get("item") === "beta");
+  await page.goBack();
+  await expect(page).toHaveURL(viewerUrl);
+  await expect(details).toHaveCount(0);
+  await page.goForward();
+  await expect(details).toContainText("Sea.jpg");
+  await page.reload();
+  await expect(title).toHaveText("Sea.jpg");
+  await expect(details).toContainText("Sea.jpg");
+  await details.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(viewerUrl);
+  await expect(title).toHaveText("Sea.jpg");
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(title).toHaveText("Cliff.jpg");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(album);
+  await expect(title).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("link", { name: /Views/ })).toBeVisible();
+  await page.goto("/gallery/library?item=beta");
+  await expect(title).toHaveText("Sea.jpg");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/gallery\/library$/);
+});
+
 test("media search, favorite, viewer, editable tags and undo", async ({
   page,
 }) => {
@@ -157,7 +234,7 @@ test("duplicate comparison protects the winning side and restores a deletion", a
   page,
 }) => {
   await setup(page);
-  await page.goto("/#/duplicates");
+  await page.goto("/duplicates");
   await page.getByRole("button", { name: "Review all" }).click();
   await expect(page.getByRole("img", { name: "Cliff.jpg" })).toBeVisible();
   await page.getByRole("button", { name: "Keep right" }).click();
@@ -170,13 +247,9 @@ test("phone navigation, nested comics and demo tools under the manager prefix", 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);
-  await page.route("**/modules/gallery/assets/**", async (r) => {
-    const response = await r.fetch({
-      url: r.request().url().replace("/modules/gallery/assets/", "/assets/"),
-    });
-    await r.fulfill({ response });
-  });
+  await mountGallery(page, "/modules/gallery");
   await page.goto("/modules/gallery/#/comics");
+  await expect(page).toHaveURL(/\/modules\/gallery\/comics$/);
   await page.getByRole("link", { name: "Series/Part 1" }).click();
   await expect(page.getByRole("img", { name: "01.jpg" })).toBeVisible();
   expect(

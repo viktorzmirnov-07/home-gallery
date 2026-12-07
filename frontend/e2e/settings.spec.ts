@@ -12,6 +12,8 @@ const mock = async (page: Page) => {
     active: true,
     available: true,
   }));
+  sources.push({ id: "year", kind: "album", path: "T:/Albums/2022", scope: "sfw",
+    name: "2022", depth: 2, active: true, available: true });
   const providers = [
     "ollama",
     "openai",
@@ -52,9 +54,10 @@ const mock = async (page: Page) => {
     mtime: 0,
   });
   const tree = [
-    album("2022", "y", null),
-    album("Travel", "t", "y"),
-    album("Rome", "r", "t"),
+    album("2022", "year:", null),
+    album("Travel", "year:/Travel", "year:"),
+    album("Rome", "year:/Travel/Rome", "year:/Travel"),
+    { ...album("Private collection", "nsfw:Private collection", null), scope: "nsfw" },
   ];
   await page.route("**/api/**", async (r) => {
     const url = new URL(r.request().url());
@@ -107,6 +110,12 @@ const mock = async (page: Page) => {
         active: true,
       };
       sources.push(s);
+      if (s.kind === "album") {
+        const implicit = tree.findIndex((a) => a.name === s.name && a.scope === s.scope);
+        const linked = { ...album(s.name, s.id + ":", null), scope: s.scope };
+        if (implicit >= 0) tree[implicit] = linked;
+        else tree.push(linked);
+      }
       data = s;
     } else if (path.startsWith("settings/sources/")) {
       const id = path.split("/").pop();
@@ -150,64 +159,118 @@ test("add a folder from the server picker, edit album depth, and disconnect", as
   page,
 }) => {
   const { captures } = await mock(page);
-  await page.goto("/#/albums");
+  await page.goto("/nsfw");
+  await page.getByRole("button", { name: "Album view", exact: true }).click();
   await page.getByRole("button", { name: "Add album folder" }).click();
   await page.getByRole("button", { name: "Browse" }).click();
   await page.getByRole("button", { name: "T:", exact: true }).click();
   await page.getByRole("button", { name: "2022", exact: true }).click();
   await page.getByRole("button", { name: "Use this folder" }).click();
   const d = page.getByRole("dialog");
-  await d.getByRole("textbox", { name: "Album name" }).fill("2022");
+  await d.getByRole("textbox", { name: "Album name" }).fill("Trip archive");
   await d.getByRole("spinbutton", { name: "Subalbum depth" }).fill("3");
   await d.getByRole("button", { name: "Add album folder" }).click();
   await expect
     .poll(() => captures[0])
     .toMatchObject({
       path: "T:/2022",
-      scope: "sfw",
+      scope: "nsfw",
       kind: "album",
-      name: "2022",
+      name: "Trip archive",
       depth: 3,
     });
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Edit 2022" }).click();
+  await page.getByRole("button", { name: "Edit Trip archive" }).click();
   await page.getByRole("checkbox", { name: "Flatten into one album" }).check();
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect
     .poll(() => captures[1])
-    .toMatchObject({ name: "2022", depth: 0 });
-  await page.getByRole("button", { name: "Disconnect 2022" }).click();
+    .toMatchObject({ name: "Trip archive", depth: 0 });
+  await page.getByRole("button", { name: "Disconnect Trip archive" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Disconnect", exact: true })
     .click();
-  await expect(page.getByRole("button", { name: "Edit 2022" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit Trip archive" })).toHaveCount(0);
 });
 test("album tree preserves hierarchy and switches between descendants and direct items", async ({
   page,
 }) => {
-  const { paths } = await mock(page);
+  const { captures, paths } = await mock(page);
   await page.goto("/#/albums");
+  await expect(page).toHaveURL((url) => url.pathname === "/library" && !url.hash && url.searchParams.get("view") === "albums");
   await expect(page.getByRole("link", { name: /Rome/ })).toHaveCount(0);
   await page.getByRole("link", { name: /2022/ }).click();
   await page.getByRole("link", { name: /Travel/ }).click();
   await page.getByRole("link", { name: /Rome/ }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/library" && !url.hash &&
+    url.searchParams.get("album") === "Rome" && url.searchParams.get("albumId") === "year:/Travel/Rome");
   const trail = page.getByRole("navigation", { name: "Album path" });
   await expect(trail).toContainText("2022");
   await trail.getByRole("link", { name: "Travel" }).click();
   await page.getByRole("button", { name: "This folder only" }).click();
   await expect
     .poll(() =>
-      paths.some((p) => p.includes("albumId=t") && p.includes("exactAlbum=1")),
+      paths.some((p) => new URLSearchParams(p).get("albumId") === "year:/Travel" && p.includes("exactAlbum=1")),
     )
     .toBe(true);
+  await page.getByRole("button", { name: "Edit album depth" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit album depth" });
+  await dialog.getByRole("spinbutton", { name: "Subalbum depth" }).fill("3");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => captures[0]).toMatchObject({ name: "2022", depth: 3 });
+});
+test("each library switches between its media and its own albums", async ({ page }) => {
+  const { captures } = await mock(page);
+  await page.goto("/library");
+  const full = page.getByRole("button", { name: "Full view", exact: true });
+  const grouped = page.getByRole("button", { name: "Album view", exact: true });
+  const publicAlbum = page.getByRole("link", { name: /2022/ });
+  const privateAlbum = page.getByRole("link", { name: /Private collection/ });
+  await expect(full).toHaveAttribute("aria-pressed", "true");
+  const navigation = page.getByRole("navigation", { name: "Gallery navigation" });
+  await expect(navigation.getByRole("link", { name: "Albums", exact: true })).toHaveCount(0);
+  await grouped.click();
+  await expect(publicAlbum).toBeVisible();
+  await expect(privateAlbum).toHaveCount(0);
+  await page.reload();
+  await expect(grouped).toHaveAttribute("aria-pressed", "true");
+  await full.click();
+  await expect(page.getByRole("searchbox", { name: "Search media" })).toBeVisible();
+  await expect(publicAlbum).toHaveCount(0);
+  await page.goto("/nsfw?view=albums");
+  await expect(privateAlbum).toBeVisible();
+  await expect(publicAlbum).toHaveCount(0);
+
+  await page.goto("/#/albums/Private%20collection?scope=nsfw&albumId=nsfw%3APrivate%20collection&direct=1");
+  await expect(page).toHaveURL((url) => url.pathname === "/nsfw" && !url.hash && url.searchParams.get("direct") === "1");
+  await expect(page.getByRole("navigation", { name: "Album path" })).toContainText("Private collection");
+  await expect(page.getByRole("button", { name: "This folder only" }))
+    .toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Edit album depth" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit album depth" });
+  const flat = dialog.getByRole("checkbox", { name: "Flatten into one album" });
+  await flat.uncheck();
+  await dialog.getByRole("spinbutton", { name: "Subalbum depth" }).fill("1");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => captures[0]).toMatchObject({
+    path: expect.stringMatching(/^T:[\\/]Demo[\\/]nsfw[\\/]Private collection$/),
+    name: "Private collection", scope: "nsfw", kind: "album", depth: 1,
+  });
+  await expect(page).toHaveURL((url) => url.pathname === "/nsfw" && url.searchParams.get("albumId") === "added4:");
+  await page.goto("/#/albums/Private%20collection?scope=nsfw&albumId=nsfw%3APrivate%20collection&direct=1&tag=blue&tag=night");
+  await expect(page).toHaveURL((url) => url.pathname === "/nsfw" && !url.hash &&
+    url.searchParams.get("albumId") === "added4:" && url.searchParams.get("direct") === "1" &&
+    url.searchParams.getAll("tag").join() === "blue,night");
+  await expect(page.getByRole("navigation", { name: "Album path" })).toContainText("Private collection");
 });
 test("phone switches local and cloud profiles and requires cloud tagging confirmation", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { captures, starts } = await mock(page);
-  await page.goto("/#/settings/vision");
+  await page.goto("/settings/vision");
   await page.getByRole("button", { name: "List installed models" }).click();
   await expect(
     page.getByRole("combobox", { name: "Vision model" }),
@@ -264,7 +327,7 @@ test("compare vision rates without a key, save a listed or custom model, and swi
       await route.abort();
     },
   );
-  await page.goto("/#/settings/vision");
+  await page.goto("/settings/vision");
   const selectProvider = async (name: string) => {
     await page.getByRole("combobox", { name: "Provider", exact: true }).click();
     await page.getByRole("option", { name, exact: true }).click();
@@ -341,7 +404,7 @@ test("OpenAI connection check uses the saved settings only when clicked", async 
       json: { status: "connected", model: "gpt-6-luna", message },
     });
   });
-  await page.goto("/#/settings/vision");
+  await page.goto("/settings/vision");
   await page.getByRole("combobox", { name: "Provider", exact: true }).click();
   await page.getByRole("option", { name: "OpenAI", exact: true }).click();
   const check = page.getByRole("button", { name: "Test connection" });

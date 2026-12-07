@@ -2,17 +2,21 @@ import { Link } from "react-router-dom";
 import { Card, CardActionArea, Typography } from "@mui/material";
 import { FolderOutlined } from "@mui/icons-material";
 import { Cover } from "../catalog/MediaCard";
-import { scopeLabels, type Album } from "../catalog/types";
+import type { Album } from "../catalog/types";
 
 export const albumLink = (album: Album, comics: boolean) => {
   const params = new URLSearchParams();
-  if (!comics) params.set("scope", album.scope ?? "nsfw");
+  if (!comics) {
+    params.set("view", "albums");
+    params.set("album", album.name);
+  }
   if (album.albumId) params.set("albumId", album.albumId);
-  return (
-    (comics ? "/comics/" : "/albums/") +
-    encodeURIComponent(album.name) +
-    (params.size ? "?" + params : "")
-  );
+  const path = comics
+    ? "/comics/" + encodeURIComponent(album.name)
+    : album.scope === "nsfw"
+      ? "/nsfw"
+      : "/library";
+  return path + (params.size ? "?" + params : "");
 };
 export const AlbumGrid = ({
   albums,
@@ -41,8 +45,7 @@ export const AlbumGrid = ({
           <div className="card-caption">
             <strong className="ellip">{a.name}</strong>
             <Typography variant="caption" color="text.secondary">
-              {a.count} {comics ? "pages" : "items"}
-              {!comics && a.scope && " · " + scopeLabels[a.scope]}
+              {a.count} {comics ? "page" : "item"}{a.count !== 1 && "s"}
             </Typography>
           </div>
         </CardActionArea>

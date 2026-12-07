@@ -23,7 +23,13 @@ describe("catalog URLs", () => {
   it.each([
     ["/", ""],
     ["/index.html", ""],
+    ["/settings/vision", ""],
+    ["/comics/Trip%2FJune", ""],
+    ["/gallery/library", "/gallery"],
+    ["/gallery/settings/vision", "/gallery"],
+    ["/gallery-tools", ""],
     ["/modules/gallery/", "/modules/gallery"],
+    ["/modules/gallery/duplicates", "/modules/gallery"],
     ["/modules/gallery/index.html", "/modules/gallery"],
   ])("resolves assets under %s", (path, expected) =>
     expect(appBase(path)).toBe(expected),

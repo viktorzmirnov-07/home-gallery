@@ -9,6 +9,9 @@ body {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
 }
+body:has(> .hub-nav) .app {
+  min-height: calc(100dvh - 44px);
+}
 .desktop-nav {
   background: #161a1f;
   border-right: 1px solid #30363e;

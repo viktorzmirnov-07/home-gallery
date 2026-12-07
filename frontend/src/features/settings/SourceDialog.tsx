@@ -12,6 +12,7 @@ import {
   MenuItem,
   Stack,
   TextField,
+  Typography,
 } from "@mui/material";
 import { FolderOpenOutlined } from "@mui/icons-material";
 import { errorText } from "../../app/api";
@@ -29,52 +30,67 @@ import {
 export const SourceDialog = ({
   kind,
   source,
+  initialScope = "sfw",
+  editDepth,
   close,
 }: {
   kind: SourceInput["kind"];
   source?: Source;
+  initialScope?: LibraryScope;
+  editDepth?: {
+    folder: Pick<Source, "path" | "name" | "scope" | "depth">;
+    onSaved: (saved: Source) => void;
+  };
   close: () => void;
 }) => {
   const isAlbum = kind === "album";
-  const [path, setPath] = useState(source?.path ?? "");
-  const [name, setName] = useState(source?.name ?? "");
-  const [flatten, setFlatten] = useState(source?.depth === 0);
-  const [depth, setDepth] = useState(String(source?.depth || 2));
-  const [scope, setScope] = useState<LibraryScope>(source?.scope ?? "sfw");
+  const folder = source ?? editDepth?.folder;
+  const [path, setPath] = useState(folder?.path ?? "");
+  const [name, setName] = useState(folder?.name ?? "");
+  const [flatten, setFlatten] = useState(folder?.depth === 0);
+  const [depth, setDepth] = useState(String(folder?.depth || 2));
+  const [scope, setScope] = useState<LibraryScope>(
+    folder?.scope ?? initialScope,
+  );
   const [browsing, setBrowsing] = useState(false);
   const [add, createResult] = useAddSourceMutation(),
     [update, editResult] = useUpdateAlbumSourceMutation();
   const result = source ? editResult : createResult;
   const dispatch = useAppDispatch();
+  const levels = flatten ? 0 : Number(depth);
+  const canSave =
+    path.trim() &&
+    !result.isLoading &&
+    (!editDepth || levels !== editDepth.folder.depth);
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!path.trim() || result.isLoading) return;
+    if (!canSave) return;
     try {
-      const levels = flatten ? 0 : Number(depth);
-      if (source)
-        await update({
-          id: source.id,
-          name: name.trim(),
-          depth: levels,
-        }).unwrap();
-      else
-        await add({
-          kind,
-          path: path.trim(),
-          scope,
-          ...(isAlbum
-            ? { depth: levels, ...(name.trim() ? { name: name.trim() } : {}) }
-            : {}),
-        }).unwrap();
+      const saved = source
+        ? await update({
+            id: source.id,
+            name: name.trim(),
+            depth: levels,
+          }).unwrap()
+        : await add({
+            kind,
+            path: path.trim(),
+            scope,
+            ...(isAlbum
+              ? { depth: levels, ...(name.trim() ? { name: name.trim() } : {}) }
+              : {}),
+          }).unwrap();
       dispatch(
         notice({
-          text: source
-            ? "Album settings saved."
-            : isAlbum
-              ? "Album folder added. Scanning for media."
-              : "Scan folder added. Scanning for media.",
+          text:
+            source || editDepth
+              ? "Album settings saved."
+              : isAlbum
+                ? "Album folder added. Scanning for media."
+                : "Scan folder added. Scanning for media.",
         }),
       );
+      editDepth?.onSaved(saved);
       close();
     } catch {
       /* Inline request error */
@@ -90,64 +106,79 @@ export const SourceDialog = ({
       >
         <Box component="form" onSubmit={save}>
           <DialogTitle>
-            {source
-              ? "Edit album folder"
-              : isAlbum
-                ? "Add folder as album"
-                : "Add scan folder"}
+            {editDepth
+              ? "Edit album depth"
+              : source
+                ? "Edit album folder"
+                : isAlbum
+                  ? "Add folder as album"
+                  : "Add scan folder"}
           </DialogTitle>
           <DialogContent dividers>
             <Stack spacing={2.4}>
-              <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
-                <TextField
-                  autoFocus={!source}
-                  fullWidth
-                  required
-                  label="Folder path"
-                  value={path}
-                  disabled={!!source}
-                  onChange={(e) => setPath(e.target.value)}
-                  helperText={
-                    source
-                      ? undefined
-                      : "Choose a folder on the Gallery PC or enter its full path."
-                  }
-                />
-                {!source && (
-                  <Button
-                    sx={{ minHeight: 40, flexShrink: 0 }}
-                    variant="outlined"
-                    startIcon={<FolderOpenOutlined />}
-                    onClick={() => setBrowsing(true)}
+              {editDepth ? (
+                <Typography>
+                  Choose how many subfolder levels appear under{" "}
+                  <strong>{name}</strong>.
+                </Typography>
+              ) : (
+                <>
+                  <Box
+                    sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}
                   >
-                    Browse
-                  </Button>
-                )}
-              </Box>
-              <TextField
-                select
-                label="Library section"
-                disabled={!!source}
-                value={scope}
-                onChange={(e) => setScope(e.target.value as LibraryScope)}
-              >
-                {(isAlbum
-                  ? (["sfw", "nsfw"] as const)
-                  : (["sfw", "nsfw", "comics"] as const)
-                ).map((s) => (
-                  <MenuItem key={s} value={s}>
-                    {scopeLabels[s]}
-                  </MenuItem>
-                ))}
-              </TextField>
+                    <TextField
+                      autoFocus={!source}
+                      fullWidth
+                      required
+                      label="Folder path"
+                      value={path}
+                      disabled={!!source}
+                      onChange={(e) => setPath(e.target.value)}
+                      helperText={
+                        source
+                          ? undefined
+                          : "Choose a folder on the Gallery PC or enter its full path."
+                      }
+                    />
+                    {!source && (
+                      <Button
+                        sx={{ minHeight: 40, flexShrink: 0 }}
+                        variant="outlined"
+                        startIcon={<FolderOpenOutlined />}
+                        onClick={() => setBrowsing(true)}
+                      >
+                        Browse
+                      </Button>
+                    )}
+                  </Box>
+                  <TextField
+                    select
+                    label="Library section"
+                    disabled={!!source}
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value as LibraryScope)}
+                  >
+                    {(isAlbum
+                      ? (["sfw", "nsfw"] as const)
+                      : (["sfw", "nsfw", "comics"] as const)
+                    ).map((s) => (
+                      <MenuItem key={s} value={s}>
+                        {scopeLabels[s]}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  {isAlbum && (
+                    <TextField
+                      label="Album name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      helperText="Defaults to the folder name."
+                    />
+                  )}
+                </>
+              )}
               {isAlbum && (
                 <>
-                  <TextField
-                    label="Album name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    helperText="Defaults to the folder name."
-                  />
                   <FormControlLabel
                     label="Flatten into one album"
                     control={
@@ -166,7 +197,7 @@ export const SourceDialog = ({
                       value={depth}
                       onChange={(e) => setDepth(e.target.value)}
                       slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                      helperText="Two levels shows Travel and its Rome subalbum. The parent includes media from every level."
+                      helperText="For example, a depth of 2 shows Travel and its Rome subalbum. The parent includes media from every level."
                     />
                   )}
                 </>
@@ -180,14 +211,10 @@ export const SourceDialog = ({
             <Button onClick={close} disabled={result.isLoading}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={!path.trim() || result.isLoading}
-            >
+            <Button type="submit" variant="contained" disabled={!canSave}>
               {result.isLoading
                 ? "Saving…"
-                : source
+                : source || editDepth
                   ? "Save changes"
                   : isAlbum
                     ? "Add album folder"
