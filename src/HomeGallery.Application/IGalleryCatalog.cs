@@ -4,7 +4,6 @@ namespace HomeGallery.Application;
 
 public sealed record GalleryPaths(string Root, string State)
 {
-    public string? DemoRoot { get; init; }
     public bool ProtectExternalOriginals { get; init; }
 }
 

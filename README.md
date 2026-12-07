@@ -43,6 +43,7 @@ A managed instance binds to loopback, requires the App Manager internal header, 
 | --- | --- |
 | `Gallery__Mode` | `Managed` |
 | `Gallery__Root` | Absolute path to the media root |
+| `Gallery__ProtectExternalOriginals` | Set to `true` to protect originals outside the media root from trash and duplicate removal. Preview mode always protects external originals. |
 | `Gallery__State` | Absolute path to the existing catalog and preview state |
 | `Gallery__HubKeyPath` | Path to App Manager’s internal key |
 | `Gallery__Port` | App Manager’s configured Gallery backend port, normally `8091` |

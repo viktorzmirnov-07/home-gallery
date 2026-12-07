@@ -99,6 +99,26 @@ public sealed class CatalogTests : IDisposable
     }
 
     [Fact]
+    public void DotPrefixedMediaCanBeOpenedAndRestoredWhileHiddenDirectoriesStayExcluded()
+    {
+        string photo = Add("sfw/.photo.HEIC", 1);
+        Add("sfw/.cache/hidden.jpg", 2);
+        Add("sfw/.settings", 3);
+        Add("sfw/.jpg", 4);
+        using var db = new SqliteGalleryCatalog(Paths);
+        db.Scan(default);
+        var item = Assert.Single(db.All());
+        Assert.Equal(Path.GetFullPath(photo), db.GetPath(item));
+        Assert.Throws<ArgumentException>(() => db.GetPath(item with { Rel = "sfw/.cache/hidden.jpg" }));
+        Assert.Throws<ArgumentException>(() => db.GetPath(item with { Rel = "sfw/.settings" }));
+        Assert.Throws<ArgumentException>(() => db.GetPath(item with { Rel = "sfw/../outside.jpg" }));
+        var receipt = db.Trash(item.Id);
+        Assert.False(File.Exists(photo));
+        Assert.Equal(item.Id, db.Undo(receipt.Token).Id);
+        Assert.True(File.Exists(photo));
+    }
+
+    [Fact]
     public void RestartRollsBackAnInterruptedTrashMove()
     {
         string source = Add("sfw/original.jpg", 1, 2, 3);

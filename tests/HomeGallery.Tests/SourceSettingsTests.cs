@@ -1,6 +1,8 @@
 using System.Text.Json;
+using HomeGallery.Api.Hosting;
 using HomeGallery.Application;
 using HomeGallery.Infrastructure.Catalog;
+using Microsoft.Extensions.Configuration;
 
 namespace HomeGallery.Tests;
 
@@ -109,14 +111,24 @@ public sealed class SourceSettingsTests : IDisposable
         Assert.Contains("before", reopened.Get(id).CustomTags);
     }
 
-    [Fact]
-    public async Task PreviewAllowsLocalMetadataForExternalFilesAndProtectsOriginals()
+    [Theory]
+    [InlineData("Demo")]
+    [InlineData("Managed")]
+    public async Task ExternalOriginalProtectionKeepsLibraryTrashAndLocalMetadataAvailable(string mode)
     {
         string external = Folder("photos");
         string first = Photo("photos/first.jpg");
         Photo("photos/second.jpg");
-        string root = Folder("library");
-        var paths = Paths with { DemoRoot = root, ProtectExternalOriginals = true };
+        string local = Photo("library/sfw/local.jpg");
+        File.WriteAllText(Path.Combine(Paths.Root, ".home-gallery-demo"), "HomeGallery synthetic demo v1");
+        string key = Path.Combine(temp, "test-key");
+        File.WriteAllText(key, "fixture");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Gallery:Mode"] = mode, ["Gallery:Root"] = Paths.Root, ["Gallery:State"] = Paths.State,
+            ["Gallery:HubKeyPath"] = key, ["Gallery:ProtectExternalOriginals"] = (mode == "Managed").ToString()
+        }).Build();
+        var paths = new GalleryHost(config).Paths;
         using var db = new SqliteGalleryCatalog(paths);
         var source = db.AddSource(new(external, "sfw", "root"));
         db.Scan(default);
@@ -124,11 +136,17 @@ public sealed class SourceSettingsTests : IDisposable
         Assert.True(item.OriginalReadOnly);
         Assert.Contains("demo", db.UpdateMetadata(item.Id, true, ["demo"]).CustomTags);
         Assert.Throws<InvalidOperationException>(() => db.Trash(item.Id));
+        var libraryItem = db.All().Single(x => x.Name == "local.jpg");
+        Assert.False(libraryItem.OriginalReadOnly);
+        var receipt = db.Trash(libraryItem.Id);
+        Assert.False(File.Exists(local));
+        Assert.Equal(libraryItem.Id, db.Undo(receipt.Token).Id);
+        Assert.True(File.Exists(local));
         var result = await new ExactCleanup(db, paths).RunAsync(true, default);
         Assert.Empty(result.Plan);
         Assert.False(Directory.Exists(Path.Combine(external, ".gallery-trash")));
         db.RemoveSource(source.Id);
-        Assert.Empty(db.All());
+        Assert.Equal(libraryItem.Id, Assert.Single(db.All()).Id);
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(first));
     }
 

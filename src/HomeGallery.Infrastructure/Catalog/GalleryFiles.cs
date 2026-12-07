@@ -19,6 +19,12 @@ internal sealed class GalleryFiles(GalleryPaths paths)
 
     private static bool Legacy(string id) => id is "sfw" or "nsfw" or "comics";
 
+    private static bool IsMediaFilename(string name)
+    {
+        string extension = Path.GetExtension(name);
+        return name.Length > extension.Length && (Images.Contains(extension) || Videos.Contains(extension));
+    }
+
     private (string Root, string Local) Storage(string rel)
     {
         var parts = rel.Split('/', 3);
@@ -39,7 +45,8 @@ internal sealed class GalleryFiles(GalleryPaths paths)
         for (int i = 0; i < parts.Length; i++)
         {
             string part = parts[i];
-            if (part.Length == 0 || (part.StartsWith('.') && !(i == 0 && trashToken)) || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            bool allowedDot = (i == 0 && trashToken) || (i == parts.Length - 1 && IsMediaFilename(part));
+            if (part.Length == 0 || (part.StartsWith('.') && !allowedDot) || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 part.Contains(':') || part.EndsWith(' ') || part.EndsWith('.')) throw new ArgumentException("Invalid media path component.");
             path = Path.Combine(path, part);
             try
@@ -65,11 +72,11 @@ internal sealed class GalleryFiles(GalleryPaths paths)
     internal void EnsureWritable(string rel)
     {
         if (IsReadOnly(rel))
-            throw new InvalidOperationException("This preview has read-only access to original files in this folder.");
+            throw new InvalidOperationException("Gallery has read-only access to original files outside the main library folder.");
     }
 
     internal bool IsReadOnly(string rel) => paths.ProtectExternalOriginals &&
-        (paths.DemoRoot is null || !GalleryDirectory.Within(FullPath(rel), paths.DemoRoot));
+        !GalleryDirectory.Within(FullPath(rel), paths.Root);
 
     private string FullPath(string rel)
     {
@@ -131,12 +138,12 @@ internal sealed class GalleryFiles(GalleryPaths paths)
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
             {
                 ct.ThrowIfCancellationRequested();
-                if (entry.Name.StartsWith('.') || (entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                 if (entry is DirectoryInfo directory)
                 {
-                    if (!roots.Contains(directory.FullName)) pending.Push(directory.FullName);
+                    if (!directory.Name.StartsWith('.') && !roots.Contains(directory.FullName)) pending.Push(directory.FullName);
                 }
-                else if (entry is FileInfo file && (Images.Contains(file.Extension) || Videos.Contains(file.Extension)))
+                else if (entry is FileInfo file && IsMediaFilename(file.Name))
                     yield return file;
             }
         }

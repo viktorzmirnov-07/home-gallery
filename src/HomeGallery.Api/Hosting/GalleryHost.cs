@@ -24,8 +24,7 @@ public sealed class GalleryHost
         var root = Resolve("Root", "library");
         Paths = new(root, Resolve("State", "state"))
         {
-            DemoRoot = IsDemo ? root : null,
-            ProtectExternalOriginals = IsDemo
+            ProtectExternalOriginals = IsDemo || config.GetValue<bool>("Gallery:ProtectExternalOriginals")
         };
         if (!Directory.Exists(Paths.Root) && (IsDemo || !File.Exists(Path.Combine(Paths.State, "library.sqlite"))))
             throw new DirectoryNotFoundException("The initial library root is missing.");

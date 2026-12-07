@@ -66,8 +66,8 @@ export const SourcesPanel = () => {
     <Stack spacing={2}>
       {data.protectExternalOriginals && (
         <Alert severity="info">
-          Linked folders can be browsed and tagged in this preview. Originals
-          outside the demo library are read-only.
+          You can browse and tag files in linked folders. Gallery has read-only
+          access to originals outside the main library folder.
         </Alert>
       )}
       {(["root", "album"] as const).map((kind) => {
