@@ -85,6 +85,10 @@ const VideoPlayer = ({
     let finger: { x: number; y: number; time: number; id: number } | undefined,
       lastTap: { at: number; side: number } | undefined,
       lastTouch = 0;
+    const togglePlayback = () => {
+      if (v.paused) void v.play().catch(() => {});
+      else v.pause();
+    };
     const down = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") {
         lastTouch = Date.now();
@@ -106,6 +110,7 @@ const VideoPlayer = ({
       }
     };
     const up = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") lastTouch = Date.now();
       if (!finger || finger.id !== e.pointerId) return;
       const start = finger;
       finger = undefined;
@@ -125,8 +130,12 @@ const VideoPlayer = ({
       const rect = v.getBoundingClientRect(),
         x = (e.clientX - rect.left) / rect.width,
         side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0;
+      if (side === 0) {
+        lastTap = undefined;
+        togglePlayback();
+        return;
+      }
       if (
-        side &&
         lastTap?.side === side &&
         Date.now() - lastTap.at < 350 &&
         Number.isFinite(v.duration)
@@ -141,11 +150,9 @@ const VideoPlayer = ({
     const cancel = () => {
       finger = undefined;
     };
-    const click = () => {
-      if (Date.now() - lastTouch > 500) {
-        if (v.paused) void v.play().catch(() => {});
-        else v.pause();
-      }
+    const click = (event: MouseEvent) => {
+      const pointer = event instanceof PointerEvent ? event.pointerType : "";
+      if (pointer === "mouse" || (!pointer && Date.now() - lastTouch > 500)) togglePlayback();
     };
     v.addEventListener("pointerdown", down);
     v.addEventListener("pointerup", up);

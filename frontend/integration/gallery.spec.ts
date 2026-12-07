@@ -74,3 +74,36 @@ test("browse a photo, a comic and library tools on the demo", async ({
   }
   expect(errors).toEqual([]);
 });
+
+test("clicking or tapping the video picture pauses and resumes playback", async ({
+  page,
+  request,
+  hasTouch,
+}) => {
+  const status = await request.get("api/status");
+  expect((await status.json()).demo).toBe(true);
+  await page.goto("./");
+  await openSection(page, "All media");
+  await page.getByRole("searchbox", { name: "Search media" }).fill("Alpine drift");
+  await page.getByRole("button", { name: "Open Alpine drift.mp4", exact: true }).click();
+
+  const video = page.locator(".player video");
+  await expect(video).toBeVisible();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoHeight)).toBeGreaterThan(0);
+  const point = await video.evaluate((v: HTMLVideoElement) => {
+    const rect = v.getBoundingClientRect();
+    const pictureHeight = Math.min(rect.height, rect.width * v.videoHeight / v.videoWidth);
+    // Stay inside the picture, above the large play button and away from the seek zones.
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 - pictureHeight / 4 };
+  });
+  const pressPicture = () => hasTouch
+    ? page.touchscreen.tap(point.x, point.y)
+    : page.mouse.click(point.x, point.y);
+
+  await pressPicture();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+  await pressPicture();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused && !v.ended)).toBe(true);
+  await pressPicture();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+});

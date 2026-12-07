@@ -251,6 +251,9 @@ body {
 .player .plyr__video-wrapper {
   height: 100%;
 }
+.player .plyr__poster {
+  pointer-events: none;
+}
 .player video {
   width: 100%;
   height: 100%;
