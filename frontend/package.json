@@ -1,0 +1,40 @@
+{
+  "name": "home-gallery-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run src",
+    "test:ui": "playwright test",
+    "test:integration": "playwright test --config playwright.integration.config.ts",
+    "serve:test": "vite preview --host 127.0.0.1 --port 4378 --strictPort"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^9.6.0",
+    "@mui/material": "^9.6.0",
+    "@reduxjs/toolkit": "^2.16.0",
+    "plyr": "^3.7.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-redux": "^9.3.1",
+    "react-router-dom": "^7.0.0",
+    "yet-another-react-lightbox": "^3.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}

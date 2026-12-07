@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="HomeGallery.Tests" />
+    <ProjectReference Include="../HomeGallery.Application/HomeGallery.Application.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.1" />
+  </ItemGroup>
+</Project>

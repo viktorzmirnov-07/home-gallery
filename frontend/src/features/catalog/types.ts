@@ -1,0 +1,121 @@
+export type Scope = "all" | "sfw" | "nsfw" | "comics";
+export type Kind = "all" | "image" | "video";
+export type Sort =
+  "newest" | "name-asc" | "name-desc" | "duration-asc" | "duration-desc";
+export type TagGroup = "customTags" | "folderTags" | "libraryTags";
+export interface MediaItem {
+  id: string;
+  name: string;
+  rel: string;
+  kind: "image" | "video";
+  scope: Scope;
+  album: string;
+  size: number;
+  mtime: number;
+  duration?: number | null;
+  favorite: number | boolean;
+  tagged: number | boolean;
+  tags: string[];
+  customTags: string[];
+  folderTags: string[];
+  libraryTags: string[];
+}
+export interface Album {
+  name: string;
+  cover: string;
+  count: number;
+  mtime: number;
+}
+export interface Filters {
+  scope: Scope;
+  kind: Kind;
+  sort: Sort;
+  q: string;
+  tags: string[];
+  favorites?: boolean;
+  album?: string;
+}
+export interface Page {
+  items: MediaItem[];
+  total: number;
+  revision: number;
+}
+export interface Summary {
+  total: number;
+  favorites: number;
+  counts: Partial<Record<Scope, number>>;
+  tags: [string, number][];
+  tagGroups: Record<TagGroup, [string, number][]>;
+  albums: Album[];
+  comicsAlbums: Album[];
+  revision: number;
+  scanning: boolean;
+}
+export interface Job {
+  active: boolean;
+  phase?: string;
+  message?: string;
+  current?: string;
+  done?: number;
+  total?: number;
+  failed?: number;
+  stop?: boolean;
+}
+export interface PreviewCount {
+  ready: number;
+  total: number;
+  remaining: number;
+  failed: number;
+}
+export interface Jobs {
+  demo?: boolean;
+  revision: number;
+  scanning: boolean;
+  taggerReady: boolean;
+  tag: Job;
+  videos: Job;
+  duplicates: Job;
+  previews: Job & { thumbnails: PreviewCount; photos: PreviewCount };
+}
+export interface DuplicateGroup {
+  ids: string[];
+  type: string;
+  match: number;
+}
+export interface DuplicateJob extends Job {
+  groups: DuplicateGroup[];
+}
+export const mediaTime = (sec?: number | null) => {
+  if (!sec || sec < 1) return "";
+  const s = Math.floor(sec),
+    h = Math.floor(s / 3600),
+    m = Math.floor((s % 3600) / 60);
+  return [
+    ...(h ? [String(h), String(m).padStart(2, "0")] : [String(m)]),
+    String(s % 60).padStart(2, "0"),
+  ].join(":");
+};
+export const withFilters = (
+  filters: Partial<Filters>,
+  offset?: number,
+  limit?: number,
+) => {
+  const p = new URLSearchParams();
+  for (const k of ["scope", "kind", "sort", "q", "album"] as const)
+    if (filters[k]) p.set(k, filters[k]!);
+  if (filters.favorites) p.set("favorites", "1");
+  for (const tag of filters.tags ?? []) p.append("tag", tag);
+  if (offset !== undefined) p.set("offset", String(offset));
+  if (limit !== undefined) p.set("limit", String(limit));
+  return p.toString();
+};
+export const appBase = (path: string) =>
+  path.replace(/\/(?:index\.html)?$/, "").replace(/^\/$/, "");
+export const galleryPath = (path: string) =>
+  appBase(window.location.pathname) + "/" + path;
+export const mediaUrl = (row: Pick<MediaItem, "id" | "mtime">, mode = "view") =>
+  galleryPath("media/" + encodeURIComponent(row.id)) +
+  "?mode=" +
+  mode +
+  "&v=" +
+  encodeURIComponent(row.mtime);
