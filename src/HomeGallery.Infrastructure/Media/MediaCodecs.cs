@@ -102,7 +102,7 @@ internal sealed class MediaCodecs(IConfiguration configuration)
         return false;
     }
 
-    private static async Task<string> RunAsync(string executable, IEnumerable<string> args, TimeSpan timeout,
+    internal static async Task<string> RunAsync(string executable, IEnumerable<string> args, TimeSpan timeout,
         CancellationToken token, Action<string>? progress = null)
     {
         token.ThrowIfCancellationRequested();

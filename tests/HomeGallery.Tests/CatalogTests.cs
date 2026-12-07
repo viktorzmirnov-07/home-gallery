@@ -81,6 +81,13 @@ public sealed class CatalogTests : IDisposable
         {
             db.Scan(default);
             Assert.Equal("original-id", Assert.Single(db.All()).Id);
+            var beforeIndex = db.Revision;
+            db.IndexMediaDates(default);
+            Assert.Equal("modified", db.Get("original-id").MediaDate.Source);
+            var indexedRevision = db.Revision;
+            Assert.True(indexedRevision > beforeIndex);
+            db.IndexMediaDates(default);
+            Assert.Equal(indexedRevision, db.Revision);
             Assert.Throws<ArgumentException>(() => db.GetPath(db.Get("original-id") with { Rel = "../bad.jpg" }));
             var receipt = db.Trash("original-id");
             Assert.False(File.Exists(file.FullName));
@@ -94,6 +101,7 @@ public sealed class CatalogTests : IDisposable
         }
         using var reopened = new SqliteGalleryCatalog(Paths);
         var item = reopened.Get("original-id");
+        Assert.Equal(HomeGallery.Domain.MediaDate.FromModified(item.Mtime), item.MediaDate);
         Assert.Equal(1, item.Favorite); Assert.Equal(1, item.Tagged); Assert.Contains("custom", item.CustomTags);
         Assert.Equal(123, File.ReadAllBytes(file.FullName)[0]);
     }

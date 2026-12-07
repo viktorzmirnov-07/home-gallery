@@ -19,9 +19,9 @@ const make = (id: string, name: string, scope = "sfw", album = "Views") => ({
 });
 const setup = async (page: Page) => {
   const rows = [
-    make("alpha", "Cliff.jpg"),
+    { ...make("alpha", "Cliff.jpg"), mediaDate: { source: "photo-metadata", value: "2020-06-01T00:15:27+09:00" } },
     make("beta", "Sea.jpg"),
-    { ...make("video", "Waves.mp4"), kind: "video" },
+    { ...make("video", "Waves.mp4"), kind: "video", mediaDate: { source: "video-metadata", value: "2019-12-31T22:30:00Z" } },
     make("comic", "01.jpg", "comics", "Series/Part 1"),
   ];
   let trashed: (typeof rows)[number] | undefined;
@@ -132,6 +132,42 @@ const mountGallery = async (page: Page, mount: string) => {
     } else await route.fallback();
   });
 };
+
+test("media dates identify their source and a chronological link preserves the saved sort", async ({ page }) => {
+  await setup(page);
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("home-gallery-view")) {
+      localStorage.setItem("home-gallery-view", JSON.stringify({ sort: "duration-asc" }));
+    }
+  });
+  const requestedSorts: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/items") requestedSorts.push(url.searchParams.get("sort") ?? "");
+  });
+  await page.goto("/library?sort=newest");
+  const sort = page.getByRole("combobox", { name: "Sort" });
+  await expect(sort).toHaveText("Newest first");
+  const photo = page.getByRole("button", { name: "Open Cliff.jpg" });
+  await expect(photo.locator("time")).toHaveAttribute("title", /Date taken \(photo metadata\).*UTC\+09:00/);
+  await expect(page.getByRole("button", { name: "Open Waves.mp4" }).locator("time")).toHaveAttribute("title", /Date recorded \(video metadata\)/);
+  await expect(page.getByRole("button", { name: "Open Sea.jpg" }).locator("time")).toHaveAttribute("title", /File modified/);
+  await photo.click();
+  await page.getByRole("button", { name: "Media details", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Media details" })).toContainText("UTC+09:00");
+  await page.goto("/library");
+  await expect(sort).toHaveText("Shortest first");
+  await sort.click();
+  await page.getByRole("option", { name: "Oldest first" }).click();
+  await expect(page).toHaveURL(/sort=oldest/);
+  await expect.poll(() => requestedSorts).toContain("oldest");
+  await page.goBack();
+  await expect(sort).toHaveText("Shortest first");
+  await page.goForward();
+  await expect(sort).toHaveText("Oldest first");
+  await page.goto("/library");
+  await expect(sort).toHaveText("Oldest first");
+});
 
 test("browser history restores the section, album and selected media under /gallery", async ({ page }) => {
   await setup(page);

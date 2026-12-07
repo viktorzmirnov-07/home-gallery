@@ -46,6 +46,7 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
             using var upgrade = Command("ALTER TABLE media ADD COLUMN album_trail TEXT NOT NULL DEFAULT '[]'");
             upgrade.ExecuteNonQuery();
         }
+        EnsureMediaDateColumns();
         LoadSources();
         RecoverPendingMoves();
     }
@@ -59,13 +60,14 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
         return command;
     }
 
-    private const string Projection = "id,rel,kind,scope,album,size,mtime,favorite,tagged,duration,folder_tags,tags,album_trail";
+    private const string Projection = "id,rel,kind,scope,album,size,mtime,favorite,tagged,duration,folder_tags,tags,album_trail,media_date,media_date_source";
     private static string[] ReadTags(string json) =>
         (JsonSerializer.Deserialize<string[]>(json) ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
     private MediaItem Read(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
         r.GetString(4), r.GetInt64(5), r.GetInt64(6), r.GetInt32(7), r.GetInt32(8), r.IsDBNull(9) ? null : r.GetDouble(9),
-        ReadTags(r.GetString(10)), ReadTags(r.GetString(11))) {
+        ReadTags(r.GetString(10)), ReadTags(r.GetString(11)),
+        r.IsDBNull(13) ? MediaDate.FromModified(r.GetInt64(6)) : new MediaDate(r.GetString(13), r.GetString(14))) {
             AlbumTrail = JsonSerializer.Deserialize<AlbumNode[]>(r.GetString(12)) ?? [],
             OriginalReadOnly = files.IsReadOnly(r.GetString(1))
         };
@@ -137,6 +139,8 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
             ON CONFLICT(id) DO UPDATE SET rel=excluded.rel,kind=excluded.kind,present=1,scope=excluded.scope,album=excluded.album,
                 album_trail=excluded.album_trail,folder_tags=excluded.folder_tags,
                 duration=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN duration END,
+                media_date=CASE WHEN rel=excluded.rel AND size=excluded.size AND mtime=excluded.mtime THEN media_date END,
+                media_date_source=CASE WHEN rel=excluded.rel AND size=excluded.size AND mtime=excluded.mtime THEN media_date_source END,
                 hash=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN hash END,
                 dhash=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN dhash END,
                 color=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN color END,

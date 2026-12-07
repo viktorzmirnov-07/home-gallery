@@ -35,25 +35,32 @@ import {
   useAppDispatch,
   useAppSelector,
 } from "../../app/store";
-import { type Kind, type Scope, type Sort, type Filters } from "./types";
+import { isSort, sortLabels, type Kind, type Scope, type Sort, type Filters } from "./types";
 import { MediaCard } from "./MediaCard";
 import { TagFilters } from "./TagFilters";
 import { AlbumTree } from "../albums/AlbumTree";
 const Albums = lazy(() => import("../albums/Albums"));
 const Viewer = lazy(() => import("../viewer/Viewer"));
-const sortOptions = {
-  newest: "Newest first",
-  "name-asc": "Name A–Z",
-  "name-desc": "Name Z–A",
-  "duration-asc": "Shortest first",
-  "duration-desc": "Longest first",
-};
 export const Library = () => {
   const { pathname, state } = useLocation(),
     navigate = useNavigate(),
     [params, setParams] = useSearchParams();
-  const { kind, sort } = useAppSelector((s) => s.view),
+  const { kind, sort: savedSort } = useAppSelector((s) => s.view),
     dispatch = useAppDispatch();
+  const linkedSort = params.get("sort");
+  const sort = isSort(linkedSort) ? linkedSort : savedSort;
+  const changeSort = (value: Sort) => {
+    if (value === sort) return;
+    const next = new URLSearchParams(params);
+    if (!isSort(linkedSort)) {
+      // Save the current order in this history entry before changing the preference.
+      next.set("sort", sort);
+      setParams(next, { replace: true, state, preventScrollReset: true });
+    }
+    next.set("sort", value);
+    setParams(next, { preventScrollReset: true });
+    dispatch(setSort(value));
+  };
   const section = pathname.replace(/\/+$/, "");
   const scopedLibrary = section === "/library" || section === "/nsfw";
   const albumView = scopedLibrary && params.get("view") === "albums";
@@ -300,9 +307,9 @@ export const Library = () => {
           label="Sort"
           value={sort}
           sx={{ minWidth: 140 }}
-          onChange={(e) => dispatch(setSort(e.target.value as Sort))}
+          onChange={(e) => changeSort(e.target.value as Sort)}
         >
-          {Object.entries(sortOptions).map(([k, v]) => (
+          {Object.entries(sortLabels).map(([k, v]) => (
             <MenuItem value={k} key={k}>
               {v}
             </MenuItem>

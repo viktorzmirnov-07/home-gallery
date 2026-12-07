@@ -38,6 +38,7 @@ import type {} from "yet-another-react-lightbox/plugins/video";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/thumbnails.css";
 import { mediaUrl, type MediaItem } from "../catalog/types";
+import { describeMediaDate } from "../catalog/mediaDate";
 import { useMediaActions } from "../catalog/useMediaActions";
 import { useMetadataMutation, errorText } from "../../app/api";
 import { setStrip, useAppDispatch, useAppSelector } from "../../app/store";
@@ -57,6 +58,7 @@ const MediaDetails = ({
 }) => {
   const [tags, setTags] = useState(item.customTags.join(", ")),
     [save, req] = useMetadataMutation();
+  const date = describeMediaDate(item);
   const groups = [
     ["Folder", item.folderTags],
     ["Library", item.libraryTags],
@@ -70,11 +72,19 @@ const MediaDetails = ({
         </Typography>
         <Typography
           color="text.secondary"
-          sx={{ overflowWrap: "anywhere", mb: 2 }}
+          sx={{ overflowWrap: "anywhere", mb: date ? 0.5 : 2 }}
           variant="body2"
         >
           {item.rel} · {bytes(item.size)}
         </Typography>
+        {date && (
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            <Typography component="span" variant="inherit" color="text.secondary">
+              {date.label}
+            </Typography>
+            {" · "}<time dateTime={date.value} title={date.value}>{date.detail}</time>
+          </Typography>
+        )}
         <TextField
           label="Custom tags"
           helperText="Separate tags with commas"

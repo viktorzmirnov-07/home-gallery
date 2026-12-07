@@ -1,7 +1,20 @@
 export type Scope = "all" | "sfw" | "nsfw" | "comics";
 export type Kind = "all" | "image" | "video";
-export type Sort =
-  "newest" | "name-asc" | "name-desc" | "duration-asc" | "duration-desc";
+export const sortLabels = {
+  newest: "Newest first",
+  oldest: "Oldest first",
+  "name-asc": "Name A–Z",
+  "name-desc": "Name Z–A",
+  "duration-asc": "Shortest first",
+  "duration-desc": "Longest first",
+} as const;
+export type Sort = keyof typeof sortLabels;
+export const isSort = (value: unknown): value is Sort =>
+  typeof value === "string" && Object.hasOwn(sortLabels, value);
+export interface MediaDate {
+  value: string;
+  source: "photo-metadata" | "video-metadata" | "filename" | "modified";
+}
 export type TagGroup = "customTags" | "folderTags" | "libraryTags";
 export interface MediaItem {
   originalReadOnly?: boolean;
@@ -13,6 +26,7 @@ export interface MediaItem {
   album: string;
   size: number;
   mtime: number;
+  mediaDate?: MediaDate | null;
   duration?: number | null;
   favorite: number | boolean;
   tagged: number | boolean;

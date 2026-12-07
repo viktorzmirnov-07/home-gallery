@@ -26,7 +26,8 @@ public sealed record CatalogQuery(string Scope, string Kind, string? Album, stri
             "name-desc" => rows.OrderByDescending(r => r.Name, natural).ThenByDescending(r => r.Rel, natural).ThenByDescending(r => r.Rel, StringComparer.Ordinal),
             "duration-asc" or "duration-desc" => rows.OrderBy(r => !(r.Duration > 0)).ThenBy(r => (r.Duration ?? 0) * (Sort == "duration-asc" ? 1 : -1))
                 .ThenByDescending(r => r.Mtime).ThenBy(r => r.Rel, StringComparer.Ordinal),
-            _ => rows
+            "oldest" => rows.OrderBy(r => r.MediaDate.UtcTicks).ThenBy(r => r.Rel, StringComparer.Ordinal),
+            _ => rows.OrderByDescending(r => r.MediaDate.UtcTicks).ThenBy(r => r.Rel, StringComparer.Ordinal)
         };
         return new { items = sorted.Skip(Math.Max(0, Offset)).Take(Math.Clamp(Limit, 1, 5000)).ToArray(), total = rows.Count, snapshot.Revision };
     }

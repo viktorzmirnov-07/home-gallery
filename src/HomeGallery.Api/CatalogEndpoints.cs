@@ -11,6 +11,8 @@ public static class CatalogEndpoints
         services.AddSingleton<SqliteGalleryCatalog>();
         services.AddSingleton<IGalleryCatalog>(sp => sp.GetRequiredService<SqliteGalleryCatalog>());
         services.AddSingleton<DuplicateScanner>();
+        services.AddSingleton<GalleryDateWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<GalleryDateWorker>());
         services.AddSingleton<GalleryScanWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<GalleryScanWorker>());
         return services;
@@ -69,7 +71,7 @@ public static class CatalogEndpoints
     public sealed record DuplicateBody(string? Scope, int? Threshold);
 }
 
-internal sealed class GalleryScanWorker(IGalleryCatalog catalog, ILogger<GalleryScanWorker> log) : BackgroundService
+internal sealed class GalleryScanWorker(IGalleryCatalog catalog, GalleryDateWorker dates, ILogger<GalleryScanWorker> log) : BackgroundService
 {
     // Multiple requests during a scan require at most one follow-up inventory.
     private readonly Channel<bool> requests = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
@@ -79,7 +81,11 @@ internal sealed class GalleryScanWorker(IGalleryCatalog catalog, ILogger<Gallery
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { catalog.Scan(stoppingToken); }
+            try
+            {
+                catalog.Scan(stoppingToken);
+                dates.Request();
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { log.LogWarning(ex, "Gallery scan deferred while a media folder is unavailable."); }
             using var next = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);

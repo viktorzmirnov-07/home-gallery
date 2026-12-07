@@ -6,7 +6,7 @@ import {
 import { setupListeners } from "@reduxjs/toolkit/query";
 import { useDispatch, useSelector } from "react-redux";
 import { galleryApi } from "./api";
-import type { Sort, Kind } from "../features/catalog/types";
+import { isSort, type Sort, type Kind } from "../features/catalog/types";
 interface Notice {
   text: string;
   token?: string;
@@ -29,16 +29,7 @@ const settings = (): View => {
     const saved = JSON.parse(localStorage.getItem("home-gallery-view") || "{}");
     if (["all", "image", "video"].includes(saved.kind))
       defaults.kind = saved.kind;
-    if (
-      [
-        "newest",
-        "name-asc",
-        "name-desc",
-        "duration-asc",
-        "duration-desc",
-      ].includes(saved.sort)
-    )
-      defaults.sort = saved.sort;
+    if (isSort(saved.sort)) defaults.sort = saved.sort;
     defaults.strip = localStorage.getItem("home-viewer-thumbnails") === "true";
   } catch {
     /* Storage can be disabled. */

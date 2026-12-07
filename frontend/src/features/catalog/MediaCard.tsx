@@ -13,6 +13,7 @@ import {
   PlayArrowRounded,
 } from "@mui/icons-material";
 import { useMediaActions } from "./useMediaActions";
+import { describeMediaDate } from "./mediaDate";
 import { mediaUrl, mediaTime, scopeLabels, type MediaItem } from "./types";
 export const Cover = ({ row }: { row: Pick<MediaItem, "id" | "mtime"> }) => {
   const [failed, setFailed] = useState(false);
@@ -41,6 +42,7 @@ export const MediaCard = ({
   open: () => void;
 }) => {
   const actions = useMediaActions();
+  const date = describeMediaDate(item);
   return (
     <Card className="media-card" variant="outlined">
       <CardActionArea onClick={open} aria-label={"Open " + item.name}>
@@ -60,9 +62,17 @@ export const MediaCard = ({
           <Typography
             variant="caption"
             color="text.secondary"
-            className="ellip"
+            component="div"
+            className="card-meta"
           >
-            {item.album || scopeLabels[item.scope]}
+            {date && (
+              <time dateTime={date.value} title={date.label + " · " + date.detail}>
+                {date.day}
+              </time>
+            )}
+            <span className="ellip" title={item.album || scopeLabels[item.scope]}>
+              {item.album || scopeLabels[item.scope]}
+            </span>
           </Typography>
         </div>
       </CardActionArea>

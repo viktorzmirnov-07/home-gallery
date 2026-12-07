@@ -160,6 +160,18 @@ body:has(> .hub-nav) .app {
   font-weight: 600;
   font-size: 0.9rem;
 }
+.card-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  max-width: 100%;
+}
+.card-meta time {
+  flex: none;
+}
+.card-meta time + span::before {
+  content: "· ";
+}
 .cover-placeholder {
   height: 100%;
   display: grid;

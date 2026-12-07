@@ -33,6 +33,8 @@ Open **Settings** to connect scan folders and assign them to **All media**, **NS
 
 In **All media** or **NSFW**, switch between **Full view** for individual photos and videos and **Album view** for that section’s albums. To make a folder an album, choose **Add album folder**. Open an album and choose **Edit album depth** to change how many levels of subalbums appear. With `2022/Travel/Rome`, depth zero gives one combined album, depth one exposes **Travel**, and depth two also exposes **Rome**. The parent includes media from its descendants.
 
+**Newest first** and **Oldest first** sort photos and videos by their capture date. Gallery reads the original photo or video metadata, then looks for a recognizable camera date in the filename. **Media details** shows which source supplied the date, including **File modified** when neither capture source is available. Gallery indexes dates locally as existing and new files are scanned. A link such as `/gallery/library?sort=newest` opens in date order and preserves the saved sort preference.
+
 Thumbnails, display JPEGs, video frames and playable video copies live under the state directory. Opening or preparing a video preserves its original. Duplicate scanning produces review groups. Moving an item to trash returns an undo token. The separate offline command `deduplicate` reports byte-identical duplicates. `deduplicate --execute` explicitly moves verified copies to recoverable trash, and `deduplicate --restore JOURNAL` restores them. Run maintenance with the gallery stopped and the same root and state configuration.
 
 ## App Manager configuration

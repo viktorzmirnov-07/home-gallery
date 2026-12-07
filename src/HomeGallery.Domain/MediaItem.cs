@@ -1,7 +1,8 @@
 namespace HomeGallery.Domain;
 
 public sealed record MediaItem(string Id, string Rel, string Kind, string Scope, string Album,
-    long Size, long Mtime, int Favorite, int Tagged, double? Duration, string[] FolderTags, string[] CustomTags)
+    long Size, long Mtime, int Favorite, int Tagged, double? Duration, string[] FolderTags, string[] CustomTags,
+    MediaDate MediaDate)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public AlbumNode[] AlbumTrail { get; init; } = [];
