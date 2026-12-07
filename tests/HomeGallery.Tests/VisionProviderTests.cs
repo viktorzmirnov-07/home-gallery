@@ -112,6 +112,74 @@ public sealed class VisionProviderTests
         Assert.Equal(0, requests);
     }
 
+    [Theory]
+    [InlineData(200, "{\"id\":\"canonical-model\"}", "connected")]
+    [InlineData(200, "{}", "unavailable")]
+    [InlineData(200, "{\"id\":42}", "unavailable")]
+    [InlineData(200, "not-json", "unavailable")]
+    [InlineData(302, "", "unavailable")]
+    [InlineData(401, "secret upstream message", "invalid_key")]
+    [InlineData(403, "", "restricted")]
+    [InlineData(404, "", "model_unavailable")]
+    [InlineData(429, "", "rate_limited")]
+    [InlineData(503, "", "unavailable")]
+    public async Task OpenAI_check_reads_only_the_saved_OpenAI_model(int code, string body, string expectedStatus)
+    {
+        var folder = Directory.CreateTempSubdirectory("gallery-connection-test-");
+        try
+        {
+            const string model = "test/alias?";
+            var settings = new VisionSettings(new(folder.FullName, folder.FullName), new(), new EphemeralDataProtectionProvider());
+            settings.Update(new() { Provider = "openai", Model = model, ApiKey = "fixture-key" });
+            settings.Update(new() { Provider = "google", Model = "other-model", ApiKey = "other-key" });
+            var calls = 0;
+            var transport = new FakeTransport(request =>
+            {
+                calls++;
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.Null(request.Content);
+                Assert.Equal("https://api.openai.com/v1/models/test%2Falias%3F", request.RequestUri!.AbsoluteUri);
+                Assert.Equal("Bearer fixture-key", request.Headers.Authorization!.ToString());
+                return Task.FromResult(new HttpResponseMessage((HttpStatusCode)code) { Content = new StringContent(body) });
+            });
+
+            var result = await new OpenAiConnectionCheck(settings, transport).TestAsync(default);
+
+            Assert.Equal(1, calls);
+            Assert.Equal(expectedStatus, result.Status);
+            Assert.Equal(model, result.Model);
+            Assert.DoesNotContain("fixture-key", JsonSerializer.Serialize(result));
+            Assert.DoesNotContain("secret upstream message", result.Message);
+            Assert.Equal("google", settings.Read().Provider);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task OpenAI_check_handles_missing_credentials_and_network_failure()
+    {
+        var folder = Directory.CreateTempSubdirectory("gallery-connection-test-");
+        try
+        {
+            var settings = new VisionSettings(new(folder.FullName, folder.FullName), new(), new EphemeralDataProtectionProvider());
+            var requests = 0;
+            var transport = new FakeTransport(_ =>
+            {
+                requests++;
+                throw new HttpRequestException("private upstream error");
+            });
+            var check = new OpenAiConnectionCheck(settings, transport);
+            Assert.Equal("unconfigured", (await check.TestAsync(default)).Status);
+            Assert.Equal(0, requests);
+            settings.Update(new() { Provider = "openai", Model = "fixture", ApiKey = "fixture-key" });
+            var result = await check.TestAsync(default);
+            Assert.Equal("unavailable", result.Status);
+            Assert.DoesNotContain("private upstream error", result.Message);
+            Assert.Equal(1, requests);
+        }
+        finally { folder.Delete(true); }
+    }
+
     [Fact]
     public void Provider_configuration_survives_restart_and_keeps_secrets_private()
     {

@@ -325,3 +325,47 @@ test("compare vision rates without a key, save a listed or custom model, and swi
   expect(starts).toHaveLength(0);
   expect(externalRequests).toEqual([]);
 });
+
+test("OpenAI connection check uses the saved settings only when clicked", async ({
+  page,
+}) => {
+  const { starts } = await mock(page);
+  const checks: { method: string; body: string | null }[] = [];
+  const message = "OpenAI accepted the saved key and found the selected model.";
+  await page.route("**/api/settings/vision/openai/test", async (route) => {
+    checks.push({
+      method: route.request().method(),
+      body: route.request().postData(),
+    });
+    await route.fulfill({
+      json: { status: "connected", model: "gpt-6-luna", message },
+    });
+  });
+  await page.goto("/#/settings/vision");
+  await page.getByRole("combobox", { name: "Provider", exact: true }).click();
+  await page.getByRole("option", { name: "OpenAI", exact: true }).click();
+  const check = page.getByRole("button", { name: "Test connection" });
+  await expect(check).toBeDisabled();
+  const luna = page.getByRole("radio", { name: /GPT.?6 Luna/i });
+  const key = page.getByLabel("API key", { exact: true });
+  await luna.check();
+  await key.fill("synthetic-test");
+  await expect(check).toBeDisabled();
+  await page.getByRole("button", { name: "Save vision settings" }).click();
+  await expect(check).toBeEnabled();
+  expect(checks).toHaveLength(0);
+
+  await check.click();
+  const feedback = page.getByRole("status").filter({ hasText: message });
+  await expect(feedback).toContainText("gpt-6-luna");
+  expect(checks).toEqual([{ method: "POST", body: null }]);
+  await page.getByRole("radio", { name: /Terra/i }).check();
+  await expect(feedback).toHaveCount(0);
+  await expect(check).toBeDisabled();
+  await luna.check();
+  await expect(check).toBeEnabled();
+  await key.fill("edited-fixture");
+  await expect(check).toBeDisabled();
+  expect(checks).toHaveLength(1);
+  expect(starts).toHaveLength(0);
+});

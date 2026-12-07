@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import {
   Alert,
   Autocomplete,
@@ -25,18 +25,67 @@ import { galleryPath } from "../catalog/types";
 import { CloudModelPicker } from "./CloudModelPicker";
 import {
   useLazyOllamaModelsQuery,
+  useTestOpenAiConnectionMutation,
   useVisionQuery,
   visionSaved,
   type VisionSettings,
   type Provider,
 } from "./settingsApi";
 
+const OpenAiConnectionCheck = ({
+  hint,
+  busy,
+}: {
+  hint: string;
+  busy: boolean;
+}) => {
+  const [testConnection, check] = useTestOpenAiConnectionMutation();
+  const descriptionId = useId();
+  return (
+    <>
+      <Button
+        variant="outlined"
+        type="button"
+        aria-describedby={descriptionId}
+        disabled={Boolean(hint) || busy || check.isLoading}
+        onClick={() => void testConnection()}
+      >
+        {check.isLoading ? "Testing connection…" : "Test connection"}
+      </Button>
+      <Box sx={{ width: "100%" }} role="status" id={descriptionId}>
+        {check.data ? (
+          <Alert
+            role="presentation"
+            severity={check.data.status === "connected" ? "success" : "warning"}
+          >
+            {check.data.model && <strong>{check.data.model} · </strong>}
+            {check.data.message}
+          </Alert>
+        ) : check.isError ? (
+          <Alert role="presentation" severity="error">
+            Could not run the connection check. Try again.
+          </Alert>
+        ) : (
+          <Typography variant="caption" color="text.secondary">
+            {hint ||
+              (check.isLoading
+                ? "Checking access to the saved OpenAI model…"
+                : "Checks access to the saved model without sending images.")}
+          </Typography>
+        )}
+      </Box>
+    </>
+  );
+};
+
 const ProviderForm = ({
   provider,
   settings,
+  refreshing,
 }: {
   provider: Provider;
   settings: VisionSettings;
+  refreshing: boolean;
 }) => {
   const [model, setModel] = useState(provider.model),
     [apiKey, setApiKey] = useState(""),
@@ -48,6 +97,13 @@ const ProviderForm = ({
   const dispatch = useAppDispatch();
   const ollama = provider.id === "ollama";
   const legacy = provider.id === "comfy";
+  const edited =
+    model.trim() !== provider.model || Boolean(apiKey.trim()) || forget;
+  const testHint = edited
+    ? "Save changes before testing the connection."
+    : !provider.hasKey || !provider.model
+      ? "Save an API key and model before testing the connection."
+      : "";
   const discover = async () => {
     try {
       const result = await loadModels().unwrap();
@@ -235,7 +291,9 @@ const ProviderForm = ({
           </Alert>
         )}
         {error && <Alert severity="error">{error}</Alert>}
-        <Box>
+        <Box
+          sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}
+        >
           <Button
             variant="contained"
             type="submit"
@@ -243,12 +301,25 @@ const ProviderForm = ({
           >
             {saving ? "Saving…" : "Save vision settings"}
           </Button>
+          {provider.id === "openai" && (
+            <OpenAiConnectionCheck
+              key={testHint || provider.model}
+              hint={testHint}
+              busy={saving || refreshing}
+            />
+          )}
         </Box>
       </Stack>
     </Box>
   );
 };
-const SettingsForm = ({ settings }: { settings: VisionSettings }) => {
+const SettingsForm = ({
+  settings,
+  refreshing,
+}: {
+  settings: VisionSettings;
+  refreshing: boolean;
+}) => {
   const [selection, setSelection] = useState(settings.provider);
   const current =
     settings.providers.find((p) => p.id === selection) ?? settings.providers[0];
@@ -293,13 +364,19 @@ const SettingsForm = ({ settings }: { settings: VisionSettings }) => {
             color={current.cloud ? "info" : "success"}
           />
         </Box>
-        <ProviderForm key={current.id} provider={current} settings={settings} />
+        <ProviderForm
+          key={current.id}
+          provider={current}
+          settings={settings}
+          refreshing={refreshing}
+        />
       </Stack>
     </Paper>
   );
 };
 export const VisionPanel = () => {
-  const { data, isLoading, isError, error, refetch } = useVisionQuery();
+  const { data, isLoading, isFetching, isError, error, refetch } =
+    useVisionQuery();
   if (isLoading) return <Skeleton variant="rounded" height={300} />;
   if (isError || !data)
     return (
@@ -307,5 +384,5 @@ export const VisionPanel = () => {
         {errorText(error)}
       </Alert>
     );
-  return <SettingsForm settings={data} />;
+  return <SettingsForm settings={data} refreshing={isFetching} />;
 };

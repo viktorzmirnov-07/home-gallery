@@ -28,6 +28,7 @@ public static class VisionEndpoints
             });
         }
         services.AddSingleton<ProviderVisionClient>();
+        services.AddSingleton<OpenAiConnectionCheck>();
         services.AddSingleton<TaggingService>();
         services.AddHostedService(sp => sp.GetRequiredService<TaggingService>());
         return services;
@@ -37,6 +38,7 @@ public static class VisionEndpoints
     {
         endpoints.MapGet("/api/settings/vision", (VisionSettings settings) => settings.Read());
         endpoints.MapPut("/api/settings/vision", (VisionSettingsUpdate update, VisionSettings settings) => settings.Update(update));
+        endpoints.MapPost("/api/settings/vision/openai/test", (OpenAiConnectionCheck check, CancellationToken ct) => check.TestAsync(ct));
         endpoints.MapGet("/api/settings/vision/ollama/models", async (VisionSettings settings, ProviderVisionClient client, CancellationToken ct) =>
         {
             try

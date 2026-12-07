@@ -115,10 +115,23 @@ public sealed class VisionSettings
             }
             if (string.IsNullOrEmpty(profile.Model) || (def.Cloud && profile.ProtectedKey == null) || (def.Id == "comfy" && !options.Enabled))
                 throw new InvalidOperationException("Configure the vision model and credentials in Settings.");
-            return new(def.Id, profile.Model, ValidateOllamaUrl(current.OllamaUrl),
-                profile.ProtectedKey == null ? null : protector.Unprotect(profile.ProtectedKey));
+            return ToTarget(def, profile);
         }
     }
+
+    internal VisionTarget CaptureOpenAiProfile()
+    {
+        lock (gate)
+        {
+            var def = DefinitionFor("openai");
+            return ToTarget(def, ProfileFor(def));
+        }
+    }
+
+    private VisionTarget ToTarget(Definition def, Profile profile) =>
+        new(def.Id, profile.Model, ValidateOllamaUrl(current.OllamaUrl),
+            profile.ProtectedKey == null ? null : protector.Unprotect(profile.ProtectedKey));
+
     internal static Uri ValidateOllamaUrl(string value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")

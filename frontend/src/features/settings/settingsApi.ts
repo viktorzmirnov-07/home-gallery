@@ -38,6 +38,18 @@ export interface VisionSettings {
   providers: Provider[];
   ollamaUrl: string;
 }
+interface OpenAiConnectionResult {
+  status:
+    | "connected"
+    | "invalid_key"
+    | "restricted"
+    | "model_unavailable"
+    | "rate_limited"
+    | "unavailable"
+    | "unconfigured";
+  model: string;
+  message: string;
+}
 const settingsApi = galleryApi
   .enhanceEndpoints({ addTagTypes: ["Sources", "Vision"] })
   .injectEndpoints({
@@ -77,6 +89,9 @@ const settingsApi = galleryApi
         query: () => "settings/vision",
         providesTags: ["Vision"],
       }),
+      testOpenAiConnection: b.mutation<OpenAiConnectionResult, void>({
+        query: () => ({ url: "settings/vision/openai/test", method: "POST" }),
+      }),
       ollamaModels: b.query<{ models: string[] }, void>({
         query: () => "settings/vision/ollama/models",
         providesTags: ["Vision"],
@@ -90,6 +105,7 @@ export const {
   useUpdateAlbumSourceMutation,
   useDirectoriesQuery,
   useVisionQuery,
+  useTestOpenAiConnectionMutation,
   useLazyOllamaModelsQuery,
 } = settingsApi;
 export const visionSaved = settingsApi.util.invalidateTags(["Vision", "Job"]);

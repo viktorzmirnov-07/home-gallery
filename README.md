@@ -58,6 +58,8 @@ Choose a provider and model in **Settings**, then start a tagging run in **Libra
 
 **OpenAI**, **Anthropic Claude**, **xAI Grok** and **Google Gemini** connect directly to their respective APIs. Each provider remembers its model and credential. On Windows, API keys are encrypted for the current account and the UI reports only whether a key is saved. Starting a cloud job sends photo previews or sampled video frames from **All media** to the selected provider. **NSFW** accepts local providers only. Changing the selected provider applies to the next job.
 
+For OpenAI, save your key and model, then select **Test connection** in **Settings → Vision tagging**. Gallery asks OpenAI for the selected model’s metadata. The check sends no media and uses no inference tokens.
+
 ## Verification
 
 `scripts/Build.ps1` installs frontend packages from the lockfile, runs the unit tests, builds the production bundle, runs the .NET tests, and creates the runnable preview in `artifacts/preview`. From `frontend`, `npm run test:ui` exercises the UI against fixtures using Playwright. Run `npm run test:integration` with the demo open to exercise its real API at desktop and phone widths. Set `GALLERY_TEST_URL` to check a different demo port or module mount.
