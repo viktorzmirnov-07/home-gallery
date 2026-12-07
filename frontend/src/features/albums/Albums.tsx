@@ -1,26 +1,30 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+
 import {
   Alert,
   Button,
-  Card,
-  CardActionArea,
   Paper,
   Skeleton,
   TextField,
   Typography,
 } from "@mui/material";
 import { useSummaryQuery, errorText } from "../../app/api";
-import { Cover } from "../catalog/MediaCard";
+import { AlbumGrid } from "./AlbumGrid";
+import { CreateNewFolderOutlined } from "@mui/icons-material";
+import { SourceDialog } from "../settings/SourceDialog";
+
 const Albums = ({ comics = false }: { comics?: boolean }) => {
   const { data, isLoading, isError, error, refetch } = useSummaryQuery({
-      scope: comics ? "comics" : "nsfw",
+      scope: comics ? "comics" : "all",
       ...(comics ? { kind: "image" as const } : {}),
     }),
-    [query, setQuery] = useState("");
+    [query, setQuery] = useState(""),
+    [adding, setAdding] = useState(false);
   const all = (comics ? data?.comicsAlbums : data?.albums) ?? [],
-    albums = all.filter((a) =>
-      a.name.toLowerCase().includes(query.toLowerCase()),
+    albums = all.filter(
+      (a) =>
+        (query || comics || !a.parentId) &&
+        a.name.toLowerCase().includes(query.trim().toLowerCase()),
     );
   return (
     <>
@@ -29,16 +33,28 @@ const Albums = ({ comics = false }: { comics?: boolean }) => {
           {comics ? "Comics" : "Albums"}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {all.length} albums
+          {albums.length} {albums.length === 1 ? "album" : "albums"}
         </Typography>
       </div>
-      <TextField
-        type="search"
-        label="Find an album"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        sx={{ mb: 2, width: "min(100%,360px)" }}
-      />
+      <div className="toolbar">
+        <TextField
+          type="search"
+          label="Find an album"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          sx={{ flex: "1 1 190px", maxWidth: 360 }}
+        />
+        {!comics && (
+          <Button
+            variant="outlined"
+            startIcon={<CreateNewFolderOutlined />}
+            onClick={() => setAdding(true)}
+          >
+            Add album folder
+          </Button>
+        )}
+      </div>
+      {adding && <SourceDialog kind="album" close={() => setAdding(false)} />}
       {isError ? (
         <Alert
           severity="error"
@@ -46,32 +62,14 @@ const Albums = ({ comics = false }: { comics?: boolean }) => {
         >
           {errorText(error)}
         </Alert>
-      ) : (
+      ) : isLoading ? (
         <div className="media-grid">
-          {isLoading
-            ? Array.from({ length: 8 }, (_, i) => (
-                <Skeleton key={i} variant="rounded" height={180} />
-              ))
-            : albums.map((a) => (
-                <Card variant="outlined" className="media-card" key={a.name}>
-                  <CardActionArea
-                    component={Link}
-                    to={
-                      (comics ? "/comics/" : "/albums/") +
-                      encodeURIComponent(a.name)
-                    }
-                  >
-                    <Cover row={{ id: a.cover, mtime: a.mtime }} />
-                    <div className="card-caption">
-                      <strong className="ellip">{a.name}</strong>
-                      <Typography variant="caption" color="text.secondary">
-                        {a.count} {comics ? "pages" : "items"}
-                      </Typography>
-                    </div>
-                  </CardActionArea>
-                </Card>
-              ))}
+          {Array.from({ length: 8 }, (_, i) => (
+            <Skeleton key={i} variant="rounded" height={180} />
+          ))}
         </div>
+      ) : (
+        <AlbumGrid albums={albums} comics={comics} />
       )}
       {data && !albums.length && (
         <Paper variant="outlined" className="empty">
@@ -79,7 +77,7 @@ const Albums = ({ comics = false }: { comics?: boolean }) => {
             ? "No matching albums."
             : comics
               ? "Add images to a subfolder in Comics to create an album."
-              : "Folders in your NSFW library appear here as albums."}
+              : "Choose Add album folder to include a directory."}
         </Paper>
       )}
     </>

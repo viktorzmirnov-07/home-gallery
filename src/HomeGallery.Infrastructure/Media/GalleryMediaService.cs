@@ -55,7 +55,7 @@ internal sealed class GalleryMediaService(IGalleryCatalog catalog, GalleryPaths 
 
     public VideoPreparation StartVideoPreparation(string scope)
     {
-        if (scope is not ("sfw" or "nsfw")) throw new ArgumentException("Choose SFW or NSFW.");
+        if (scope is not ("sfw" or "nsfw")) throw new ArgumentException("Choose All media or NSFW.");
         lock (gate)
         {
             if (video.Active) return video;

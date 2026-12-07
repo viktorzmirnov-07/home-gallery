@@ -31,7 +31,7 @@ import {
   BuildOutlined,
   Menu,
   Close,
-  ShieldOutlined,
+  SettingsOutlined,
   VisibilityOffOutlined,
 } from "@mui/icons-material";
 import { galleryApi, useJobsQuery, useUndoMutation, errorText } from "./api";
@@ -42,16 +42,17 @@ const Albums = lazy(() => import("../features/albums/Albums"));
 const Comics = lazy(() => import("../features/albums/ComicReader"));
 const Duplicates = lazy(() => import("../features/duplicates/Duplicates"));
 const Tools = lazy(() => import("../features/jobs/Tools"));
+const Settings = lazy(() => import("../features/settings/Settings"));
 
 const navigation = [
   { to: "/library", label: "All media", icon: PhotoLibraryOutlined },
   { to: "/favorites", label: "Favorites", icon: FavoriteBorder },
-  { to: "/sfw", label: "SFW", icon: ShieldOutlined },
   { to: "/nsfw", label: "NSFW", icon: VisibilityOffOutlined },
   { to: "/albums", label: "Albums", icon: FolderCopyOutlined },
   { to: "/comics", label: "Comics", icon: MenuBookOutlined },
   { to: "/duplicates", label: "Duplicates", icon: LayersOutlined },
   { to: "/tools", label: "Library tools", icon: BuildOutlined },
+  { to: "/settings", label: "Settings", icon: SettingsOutlined },
 ];
 export const App = () => {
   const [open, setOpen] = useState(false),
@@ -106,9 +107,11 @@ export const App = () => {
       </Box>
       <Divider />
       <List component="nav" aria-label="Gallery navigation">
-        {navigation.map(({ to, label, icon: Icon }, i) => (
+        {navigation.map(({ to, label, icon: Icon }) => (
           <Box key={to}>
-            {i === 4 || i === 6 ? <Divider sx={{ my: 1 }} /> : null}
+            {to === "/albums" || to === "/duplicates" ? (
+              <Divider sx={{ my: 1 }} />
+            ) : null}
             <ListItemButton
               component={NavLink}
               to={to}
@@ -150,7 +153,11 @@ export const App = () => {
               path="/"
               element={<Navigate replace to={startRoute(localStorage)} />}
             />
-            {["/library", "/favorites", "/sfw", "/nsfw", "/albums/:album"].map(
+            <Route
+              path="/sfw"
+              element={<Navigate replace to={"/library" + location.search} />}
+            />
+            {["/library", "/favorites", "/nsfw", "/albums/:album"].map(
               (path) => (
                 <Route key={path} path={path} element={<Library />} />
               ),
@@ -160,6 +167,8 @@ export const App = () => {
             <Route path="/comics/:album" element={<Comics />} />
             <Route path="/duplicates" element={<Duplicates />} />
             <Route path="/tools" element={<Tools />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings/vision" element={<Settings vision />} />
             <Route path="*" element={<Navigate replace to="/library" />} />
           </Routes>
         </Suspense>

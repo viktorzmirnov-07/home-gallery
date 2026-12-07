@@ -57,6 +57,21 @@ const setup = async (page: Page) => {
         revision: 1,
         previews: { active: false, thumbnails: p, photos: p },
       };
+    } else if (path === "settings/vision") {
+      data = {
+        provider: "ollama",
+        ollamaUrl: "http://localhost:11434",
+        providers: [
+          {
+            id: "ollama",
+            label: "Ollama",
+            model: "",
+            hasKey: false,
+            cloud: false,
+            available: true,
+          },
+        ],
+      };
     } else if (path === "summary") {
       data = {
         comicsAlbums: [
@@ -107,7 +122,10 @@ test("media search, favorite, viewer, editable tags and undo", async ({
 }) => {
   await setup(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "SFW" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All media" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "SFW", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("searchbox").fill("Sea");
   await expect(
     page.getByRole("button", { name: "Open Cliff.jpg" }),
@@ -172,7 +190,7 @@ test("phone navigation, nested comics and demo tools under the manager prefix", 
     page.getByRole("button", { name: "Start tagging" }),
   ).toBeDisabled();
   await expect(
-    page.getByText("Vision tagging is turned off in the demo."),
+    page.getByText("Configure the provider and vision model to start tagging."),
   ).toBeVisible();
 });
 test("photo prefetch waits for the current image and video compatibility retries once before a touch swipe", async ({

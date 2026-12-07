@@ -4,6 +4,7 @@ export type Sort =
   "newest" | "name-asc" | "name-desc" | "duration-asc" | "duration-desc";
 export type TagGroup = "customTags" | "folderTags" | "libraryTags";
 export interface MediaItem {
+  originalReadOnly?: boolean;
   id: string;
   name: string;
   rel: string;
@@ -21,11 +22,20 @@ export interface MediaItem {
   libraryTags: string[];
 }
 export interface Album {
+  scope?: Scope;
+  albumId?: string;
+  parentId?: string | null;
   name: string;
-  cover: string;
+  cover: string | null;
   count: number;
   mtime: number;
 }
+export const scopeLabels = {
+  all: "All folders",
+  sfw: "All media",
+  nsfw: "NSFW",
+  comics: "Comics",
+} as const;
 export interface Filters {
   scope: Scope;
   kind: Kind;
@@ -34,6 +44,8 @@ export interface Filters {
   tags: string[];
   favorites?: boolean;
   album?: string;
+  albumId?: string;
+  exactAlbum?: boolean;
 }
 export interface Page {
   items: MediaItem[];
@@ -52,6 +64,9 @@ export interface Summary {
   scanning: boolean;
 }
 export interface Job {
+  provider?: string;
+  model?: string;
+  lastError?: string;
   active: boolean;
   phase?: string;
   message?: string;
@@ -101,9 +116,10 @@ export const withFilters = (
   limit?: number,
 ) => {
   const p = new URLSearchParams();
-  for (const k of ["scope", "kind", "sort", "q", "album"] as const)
+  for (const k of ["scope", "kind", "sort", "q", "album", "albumId"] as const)
     if (filters[k]) p.set(k, filters[k]!);
   if (filters.favorites) p.set("favorites", "1");
+  if (filters.exactAlbum) p.set("exactAlbum", "1");
   for (const tag of filters.tags ?? []) p.append("tag", tag);
   if (offset !== undefined) p.set("offset", String(offset));
   if (limit !== undefined) p.set("limit", String(limit));

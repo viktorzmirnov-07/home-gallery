@@ -27,15 +27,15 @@ export const galleryApi = createApi({
         "items?" + withFilters(queryArg, pageParam, pageSize),
       providesTags: ["Catalog"],
     }),
-    comic: b.query<MediaItem[], string>({
-      async queryFn(album, _api, _extra, fetch) {
+    comic: b.query<MediaItem[], { album: string; albumId?: string }>({
+      async queryFn({ album, albumId }, _api, _extra, fetch) {
         const items: MediaItem[] = [];
         let total = Infinity;
         while (items.length < total) {
           const res = await fetch(
             "items?" +
               withFilters(
-                { scope: "comics", kind: "image", album },
+                { scope: "comics", kind: "image", album, albumId },
                 items.length,
                 5000,
               ),

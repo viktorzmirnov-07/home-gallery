@@ -28,8 +28,11 @@ describe("catalog URLs", () => {
   ])("resolves assets under %s", (path, expected) =>
     expect(appBase(path)).toBe(expected),
   );
-  it("opens SFW by default and carries forward the legacy view", () => {
-    expect(startRoute({ getItem: () => null })).toBe("/sfw");
+  it("opens All media by default and carries forward the legacy view", () => {
+    expect(startRoute({ getItem: () => null })).toBe("/library");
+    expect(startRoute({ getItem: () => "/sfw?tag=sea" })).toBe(
+      "/library?tag=sea",
+    );
     expect(
       startRoute({
         getItem: (key) =>

@@ -18,6 +18,27 @@ public static class CatalogEndpoints
 
     public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
     {
+        var settings = app.MapGroup("/api/settings/sources");
+        settings.MapGet("", (SqliteGalleryCatalog catalog, GalleryPaths paths) => new
+        { sources = catalog.GetSources(), paths.ProtectExternalOriginals });
+        settings.MapPost("", (SourceRequest body, SqliteGalleryCatalog catalog, GalleryScanWorker worker) =>
+        {
+            var source = catalog.AddSource(body);
+            worker.Request();
+            return source;
+        });
+        settings.MapPut("/{id}", (string id, AlbumSettings body, SqliteGalleryCatalog catalog, GalleryScanWorker worker) =>
+        {
+            var source = catalog.UpdateAlbum(id, body);
+            worker.Request();
+            return source;
+        });
+        settings.MapDelete("/{id}", (string id, SqliteGalleryCatalog catalog, GalleryScanWorker worker) =>
+        {
+            catalog.RemoveSource(id);
+            worker.Request();
+            return Results.NoContent();
+        });
         app.MapGet("/api/items", (HttpRequest req, IGalleryCatalog catalog) => Query(req).Page(catalog.Snapshot()));
         app.MapGet("/api/summary", (HttpRequest req, IGalleryCatalog catalog) => Query(req).Summary(catalog.Snapshot(), catalog.Scanning));
         app.MapGet("/api/item/{id}", (string id, IGalleryCatalog catalog) => catalog.Get(id));
@@ -38,7 +59,8 @@ public static class CatalogEndpoints
         string? Val(string key) => q.TryGetValue(key, out var value) ? value.ToString() : null;
         int Number(string key, int fallback) => Val(key) is { } text ? int.TryParse(text, out int n) ? n : throw new ArgumentException($"Invalid {key}.") : fallback;
         return new(Val("scope") ?? "all", Val("kind") ?? "all", Val("album"), Val("q") ?? "", Val("favorites") == "1",
-            q["tag"].OfType<string>().ToArray(), Val("sort") ?? "newest", Number("offset", 0), Number("limit", 60));
+            q["tag"].OfType<string>().ToArray(), Val("sort") ?? "newest", Number("offset", 0), Number("limit", 60),
+            Val("albumId"), Val("exactAlbum") == "1");
     }
 
     public sealed record MetadataBody(string Id, bool? Favorite, string[]? Tags, string[]? CustomTags);

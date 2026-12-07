@@ -40,7 +40,7 @@ const Side = ({
 }: {
   id: string;
   side: "left" | "right";
-  onLoad: (id: string) => void;
+  onLoad: (id: string, originalReadOnly: boolean) => void;
   keep: () => void;
   disabled: boolean;
 }) => {
@@ -81,12 +81,17 @@ const Side = ({
               className="dupe-image"
               alt={item.name}
               src={src}
-              onLoad={() => onLoad(id)}
+              onLoad={() => onLoad(id, !!item.originalReadOnly)}
               onError={() => setFailed(true)}
             />
           )}
           <div className="dupe-footer">
             <strong>{item.name}</strong>
+            {item.originalReadOnly && (
+              <Typography variant="caption" color="warning.main">
+                Read-only original
+              </Typography>
+            )}
             <Typography
               variant="caption"
               sx={{ overflowWrap: "anywhere" }}
@@ -115,17 +120,22 @@ const Comparison = ({
       token: string;
       previous: Review;
     } | null>(null);
-  const [loaded, setLoaded] = useState<string[]>([]),
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({}),
     [failure, setFailure] = useState(""),
     [trash, trashState] = useTrashMutation(),
     [undo, undoState] = useUndoMutation(),
     lock = useRef(false);
-  const ready =
-      !!review && loaded.includes(review.left) && loaded.includes(review.right),
+  const ready = !!review && review.left in loaded && review.right in loaded,
     busy = trashState.isLoading || undoState.isLoading;
   const keep = useCallback(
     async (side: "left" | "right") => {
-      if (!review || !ready || lock.current) return;
+      if (
+        !review ||
+        !ready ||
+        lock.current ||
+        loaded[side === "left" ? review.right : review.left]
+      )
+        return;
       lock.current = true;
       setFailure("");
       try {
@@ -140,7 +150,7 @@ const Comparison = ({
         lock.current = false;
       }
     },
-    [review, ready, groups, trash],
+    [review, ready, groups, trash, loaded],
   );
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -154,7 +164,10 @@ const Comparison = ({
     return () => window.removeEventListener("keydown", key);
   }, [keep]);
   const onLoad = useCallback(
-    (id: string) => setLoaded((v) => (v.includes(id) ? v : [...v, id])),
+    (id: string, originalReadOnly: boolean) =>
+      setLoaded((v) =>
+        v[id] === originalReadOnly ? v : { ...v, [id]: originalReadOnly },
+      ),
     [],
   );
   return (
@@ -193,7 +206,11 @@ const Comparison = ({
                   side={side}
                   onLoad={onLoad}
                   keep={() => keep(side)}
-                  disabled={!ready || busy}
+                  disabled={
+                    !ready ||
+                    busy ||
+                    loaded[side === "left" ? review.right : review.left]
+                  }
                 />
               ))}
             </div>
@@ -283,7 +300,11 @@ const Duplicates = () => {
           >
             {["all", "sfw", "nsfw"].map((s) => (
               <MenuItem value={s} key={s}>
-                {s === "all" ? "All media" : s.toUpperCase()}
+                {s === "all"
+                  ? "All folders"
+                  : s === "sfw"
+                    ? "All media"
+                    : "NSFW"}
               </MenuItem>
             ))}
           </TextField>

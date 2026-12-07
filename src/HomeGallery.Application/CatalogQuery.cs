@@ -2,12 +2,19 @@ using HomeGallery.Domain;
 
 namespace HomeGallery.Application;
 
-public sealed record CatalogQuery(string Scope, string Kind, string? Album, string Text, bool Favorites, string[] Tags, string Sort, int Offset, int Limit)
+public sealed record CatalogQuery(string Scope, string Kind, string? Album, string Text, bool Favorites, string[] Tags,
+    string Sort, int Offset, int Limit, string? AlbumId = null, bool ExactAlbum = false)
 {
     private IEnumerable<MediaItem> Filter(IReadOnlyList<MediaItem> rows) => rows.Where(r =>
-        (Scope == "all" || r.Scope == Scope) && (Kind == "all" || r.Kind == Kind) && (Album is null || r.Album == Album) &&
+        (Scope == "all" || r.Scope == Scope) && (Kind == "all" || r.Kind == Kind) && MatchesAlbum(r) &&
         (!Favorites || r.Favorite != 0) && Tags.All(t => r.Tags.Contains(t, StringComparer.Ordinal)) &&
         (Text.Length == 0 || string.Join(" ", new[] { r.Name, r.Rel }.Concat(r.Tags)).Contains(Text, StringComparison.OrdinalIgnoreCase)));
+
+    private bool MatchesAlbum(MediaItem item)
+    {
+        if (AlbumId is null) return Album is null || item.Album == Album;
+        return ExactAlbum ? item.AlbumId == AlbumId : item.AlbumTrail.Any(node => node.AlbumId == AlbumId);
+    }
 
     public object Page(CatalogSnapshot snapshot)
     {
@@ -31,17 +38,29 @@ public sealed record CatalogQuery(string Scope, string Kind, string? Album, stri
     {
         var rows = Filter(snapshot.Items).ToList();
         var all = snapshot.Items;
-        object[] Albums(string scope) => all.Where(x => x.Scope == scope && x.Album.Length > 0).GroupBy(r => r.Album, StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => new
+        var membership = all.SelectMany(item => item.AlbumTrail.Select(node => (item, node)))
+            .ToLookup(entry => entry.node.AlbumId, entry => entry.item);
+        var albums = (snapshot.LinkedAlbums ?? []).Concat(all.SelectMany(item => item.AlbumTrail.Select(node => new LinkedAlbum(item.Scope, node))))
+            .DistinctBy(entry => entry.Node.AlbumId).OrderBy(entry => entry.Node.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(entry =>
             {
-                name = g.Key,
-                count = g.Count(),
-                mtime = g.Max(r => r.Mtime),
-                cover = (scope == "comics" ? g.OrderBy(r => r.Rel, StringComparer.OrdinalIgnoreCase).First() : g.FirstOrDefault(r => r.Kind == "image") ?? g.First()).Id
-            }).ToArray();
+                var media = membership[entry.Node.AlbumId];
+                var cover = entry.Scope == "comics" ? media.MinBy(r => r.Rel, NaturalPathComparer.Instance)
+                    : media.FirstOrDefault(r => r.Kind == "image") ?? media.FirstOrDefault();
+                return new
+                {
+                    entry.Node.Name,
+                    entry.Node.AlbumId,
+                    entry.Node.ParentId,
+                    entry.Scope,
+                    count = media.Count(),
+                    mtime = media.Select(r => r.Mtime).DefaultIfEmpty(0).Max(),
+                    cover = cover?.Id
+                };
+            }).ToList();
         return new
         {
-            comicsAlbums = Albums("comics"),
+            comicsAlbums = albums.Where(entry => entry.Scope == "comics"),
             counts = all.GroupBy(r => r.Scope).ToDictionary(g => g.Key, g => g.Count()),
             total = all.Count,
             favorites = all.Count(r => r.Favorite != 0),
@@ -52,7 +71,7 @@ public sealed record CatalogQuery(string Scope, string Kind, string? Album, stri
                 folderTags = Frequencies(rows.SelectMany(r => r.FolderTags)),
                 libraryTags = Frequencies(rows.SelectMany(r => r.LibraryTags))
             },
-            albums = Albums("nsfw"),
+            albums = albums.Where(entry => entry.Scope != "comics"),
             scanning,
             snapshot.Revision
         };

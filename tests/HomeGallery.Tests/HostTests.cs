@@ -46,6 +46,28 @@ public class HostTests
     }
 
     [Fact]
+    public void Existing_managed_library_can_start_with_its_initial_drive_disconnected()
+    {
+        var folder = Directory.CreateTempSubdirectory("gallery-disconnected-host-");
+        try
+        {
+            var keyPath = Path.Combine(folder.FullName, "test-key");
+            File.WriteAllText(keyPath, "fixture");
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Gallery:Mode"] = "Managed",
+                ["Gallery:HubKeyPath"] = keyPath,
+                ["Gallery:Root"] = Path.Combine(folder.FullName, "offline"),
+                ["Gallery:State"] = folder.FullName
+            }).Build();
+            Assert.Throws<DirectoryNotFoundException>(() => new GalleryHost(config));
+            File.WriteAllBytes(Path.Combine(folder.FullName, "library.sqlite"), []);
+            Assert.False(new GalleryHost(config).IsDemo);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void Demo_mode_requires_an_explicit_demo_marker()
     {
         var folder = Directory.CreateTempSubdirectory("gallery-marker-test-");

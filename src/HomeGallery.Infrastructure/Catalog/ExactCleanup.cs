@@ -21,7 +21,7 @@ public sealed class ExactCleanup(SqliteGalleryCatalog catalog, GalleryPaths path
         var rows = catalog.All();
         var skipped = new List<object>();
         var hashes = new Dictionary<(long Size, string Digest), List<MediaItem>>();
-        foreach (var candidate in rows.GroupBy(r => r.Size).Where(g => g.Count() > 1).SelectMany(g => g))
+        foreach (var candidate in rows.Where(item => !item.OriginalReadOnly).GroupBy(r => r.Size).Where(g => g.Count() > 1).SelectMany(g => g))
         {
             ct.ThrowIfCancellationRequested();
             try

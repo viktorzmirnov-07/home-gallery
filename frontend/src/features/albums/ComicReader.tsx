@@ -1,5 +1,5 @@
 import { useState, useLayoutEffect } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Button, IconButton, Skeleton, Typography } from "@mui/material";
 import { ArrowBack } from "@mui/icons-material";
 import { useComicQuery, errorText } from "../../app/api";
@@ -37,10 +37,13 @@ const ComicPage = ({ item, eager }: { item: MediaItem; eager: boolean }) => {
 };
 const ComicReader = () => {
   const { album = "" } = useParams(),
-    result = useComicQuery(album);
+    [params] = useSearchParams(),
+    albumId = params.get("albumId") || undefined,
+    readerId = albumId ?? album,
+    result = useComicQuery({ album, albumId });
   useLayoutEffect(() => {
     if (!result.data) return;
-    const saved = positions.get(album) ?? 0;
+    const saved = positions.get(readerId) ?? 0;
     const reader = document.querySelector(".comic-stack");
     let observer: ResizeObserver | undefined;
     if (saved && reader && typeof ResizeObserver !== "undefined") {
@@ -54,12 +57,12 @@ const ComicReader = () => {
     window.addEventListener("wheel", cancel, { once: true });
     window.addEventListener("touchstart", cancel, { once: true });
     return () => {
-      positions.set(album, window.scrollY);
+      positions.set(readerId, window.scrollY);
       observer?.disconnect();
       window.removeEventListener("wheel", cancel);
       window.removeEventListener("touchstart", cancel);
     };
-  }, [album, !!result.data]);
+  }, [readerId, !!result.data]);
   return (
     <>
       <div className="page-head">

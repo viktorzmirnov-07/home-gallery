@@ -3,9 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
-  Chip,
-  FormControlLabel,
   LinearProgress,
   MenuItem,
   Paper,
@@ -14,7 +11,6 @@ import {
   Typography,
 } from "@mui/material";
 import {
-  AutoAwesomeOutlined,
   AutorenewOutlined,
   ImageOutlined,
   MovieOutlined,
@@ -22,6 +18,7 @@ import {
 } from "@mui/icons-material";
 import { errorText, useJobMutation, useJobsQuery } from "../../app/api";
 import type { Job, PreviewCount } from "../catalog/types";
+import { TaggingPanel } from "./TaggingPanel";
 const Status = ({ job }: { job: Job }) => (
   <Box role="status" sx={{ my: 1.5 }}>
     <Typography variant="body2" color="text.secondary">
@@ -67,9 +64,7 @@ const Tools = () => {
       skipPollingIfUnfocused: true,
     }),
     [run, request] = useJobMutation();
-  const [tagScope, setTagScope] = useState("sfw"),
-    [videoScope, setVideoScope] = useState("nsfw"),
-    [retag, setRetag] = useState(false);
+  const [videoScope, setVideoScope] = useState("nsfw");
   const scope = (
     label: string,
     value: string,
@@ -84,7 +79,7 @@ const Tools = () => {
       onChange={(e) => change(e.target.value)}
       sx={{ minWidth: 115 }}
     >
-      <MenuItem value="sfw">SFW</MenuItem>
+      <MenuItem value="sfw">All media</MenuItem>
       <MenuItem value="nsfw">NSFW</MenuItem>
     </TextField>
   );
@@ -156,75 +151,9 @@ const Tools = () => {
               )}
             </div>
           </Paper>
-          <Paper variant="outlined" className="pane">
-            <div className="inline">
-              <AutoAwesomeOutlined color="primary" />
-              <Typography variant="h6">Vision tagging</Typography>
-              <Chip
-                label={
-                  data.demo
-                    ? "Demo"
-                    : data.taggerReady
-                      ? "Connected"
-                      : "Offline"
-                }
-                color={data.taggerReady && !data.demo ? "success" : "default"}
-              />
-            </div>
-            {data.demo ? (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ my: 1.5 }}
-              >
-                Vision tagging is turned off in the demo.
-              </Typography>
-            ) : (
-              <Status job={data.tag} />
-            )}
-            <div className="job-actions">
-              {scope(
-                "Tag folder",
-                tagScope,
-                setTagScope,
-                !!data.demo || data.tag.active,
-              )}
-              <FormControlLabel
-                label="Retag existing"
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={retag}
-                    disabled={!!data.demo || data.tag.active}
-                    onChange={(e) => setRetag(e.target.checked)}
-                  />
-                }
-              />
-            </div>
-            <div className="job-actions">
-              {data.tag.active ? (
-                <Button
-                  startIcon={<StopOutlined />}
-                  disabled={request.isLoading}
-                  onClick={() => run({ path: "tag/stop" })}
-                >
-                  Stop after current
-                </Button>
-              ) : (
-                <Button
-                  variant="outlined"
-                  disabled={
-                    !!data.demo || !data.taggerReady || request.isLoading
-                  }
-                  onClick={() =>
-                    run({ path: "tag/start", body: { scope: tagScope, retag } })
-                  }
-                >
-                  Start tagging
-                </Button>
-              )}
-            </div>
-          </Paper>
+          <TaggingPanel jobs={data}>
+            <Status job={data.tag} />
+          </TaggingPanel>
         </div>
       )}
       {request.isError && (

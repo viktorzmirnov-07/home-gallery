@@ -16,6 +16,7 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
 
     public SqliteGalleryCatalog(GalleryPaths paths)
     {
+        this.paths = paths;
         files = new(paths);
         Directory.CreateDirectory(paths.State);
         database = new(new SqliteConnectionStringBuilder
@@ -39,6 +40,13 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
             using var upgrade = Command("ALTER TABLE media ADD COLUMN duration REAL");
             upgrade.ExecuteNonQuery();
         }
+        using var albumColumn = Command("SELECT count(*) FROM pragma_table_info('media') WHERE name='album_trail'");
+        if ((long)albumColumn.ExecuteScalar()! == 0)
+        {
+            using var upgrade = Command("ALTER TABLE media ADD COLUMN album_trail TEXT NOT NULL DEFAULT '[]'");
+            upgrade.ExecuteNonQuery();
+        }
+        LoadSources();
         RecoverPendingMoves();
     }
 
@@ -51,13 +59,16 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
         return command;
     }
 
-    private const string Projection = "id,rel,kind,scope,album,size,mtime,favorite,tagged,duration,folder_tags,tags";
+    private const string Projection = "id,rel,kind,scope,album,size,mtime,favorite,tagged,duration,folder_tags,tags,album_trail";
     private static string[] ReadTags(string json) =>
         (JsonSerializer.Deserialize<string[]>(json) ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-    private static MediaItem Read(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
+    private MediaItem Read(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
         r.GetString(4), r.GetInt64(5), r.GetInt64(6), r.GetInt32(7), r.GetInt32(8), r.IsDBNull(9) ? null : r.GetDouble(9),
-        ReadTags(r.GetString(10)), ReadTags(r.GetString(11)));
+        ReadTags(r.GetString(10)), ReadTags(r.GetString(11))) {
+            AlbumTrail = JsonSerializer.Deserialize<AlbumNode[]>(r.GetString(12)) ?? [],
+            OriginalReadOnly = files.IsReadOnly(r.GetString(1))
+        };
 
     public MediaItem Get(string id)
     {
@@ -78,7 +89,9 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
             using var q = Command($"SELECT {Projection} FROM media WHERE present=1 ORDER BY mtime DESC,rel");
             using var r = q.ExecuteReader();
             while (r.Read()) rows.Add(Read(r));
-            return cached = new(revision, rows.AsReadOnly());
+            var linked = files.Sources.Where(s => s.Active && s.Kind == "album")
+                .Select(s => new LinkedAlbum(s.Scope, new(s.Name, s.Id + ":", null))).ToArray();
+            return cached = new(revision, rows.AsReadOnly(), linked);
         }
     }
 
@@ -92,11 +105,13 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
         if (Interlocked.CompareExchange(ref scanning, 1, 0) != 0) return;
         try
         {
+            // A drive containing an interrupted move may have been offline at startup.
+            lock (gate) RecoverPendingMoves();
             // If a gallery move crosses the filesystem walk, take a fresh inventory before committing it.
             while (true)
             {
                 long before = Interlocked.Read(ref fileChanges);
-                var inventory = files.Enumerate(cancellationToken).ToList();
+                var inventory = files.Enumerate(cancellationToken);
                 lock (gate)
                 {
                     if (before != fileChanges) continue;
@@ -108,19 +123,19 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
         finally { Volatile.Write(ref scanning, 0); }
     }
 
-    private void ApplyInventory(List<ScannedFile> inventory, CancellationToken ct)
+    private void ApplyInventory(GalleryInventory inventory, CancellationToken ct)
     {
         // Reuse IDs from the Python catalog, including paths with Unicode case-fold expansions.
-        var existing = new Dictionary<string, (string Id, string Rel, bool Present, long Size, long Mtime)>(StringComparer.OrdinalIgnoreCase);
+        var existing = new Dictionary<string, (string Id, string Rel, bool Present, long Size, long Mtime, string Scope, string Album, string Trail, string Tags)>(StringComparer.OrdinalIgnoreCase);
         using var tx = database.BeginTransaction();
-        using (var lookup = Command("SELECT id,rel,present,size,mtime FROM media", tx))
+        using (var lookup = Command("SELECT id,rel,present,size,mtime,scope,album,album_trail,folder_tags FROM media", tx))
         using (var r = lookup.ExecuteReader())
-            while (r.Read()) existing[r.GetString(1)] = (r.GetString(0), r.GetString(1), r.GetBoolean(2), r.GetInt64(3), r.GetInt64(4));
+            while (r.Read()) existing[r.GetString(1)] = (r.GetString(0), r.GetString(1), r.GetBoolean(2), r.GetInt64(3), r.GetInt64(4), r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8));
 
         using var upsert = Command("""
-            INSERT INTO media(id,rel,kind,scope,album,folder_tags,size,mtime) VALUES($id,$rel,$kind,$scope,$album,$folders,$size,$mtime)
+            INSERT INTO media(id,rel,kind,scope,album,album_trail,folder_tags,size,mtime) VALUES($id,$rel,$kind,$scope,$album,$trail,$folders,$size,$mtime)
             ON CONFLICT(id) DO UPDATE SET rel=excluded.rel,kind=excluded.kind,present=1,scope=excluded.scope,album=excluded.album,
-                folder_tags=excluded.folder_tags,
+                album_trail=excluded.album_trail,folder_tags=excluded.folder_tags,
                 duration=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN duration END,
                 hash=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN hash END,
                 dhash=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN dhash END,
@@ -129,23 +144,26 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
                 tagged=CASE WHEN size=excluded.size AND mtime=excluded.mtime THEN tagged ELSE 0 END,
                 size=excluded.size,mtime=excluded.mtime
             WHERE present=0 OR rel<>excluded.rel OR kind<>excluded.kind OR scope<>excluded.scope OR album<>excluded.album
-                OR folder_tags<>excluded.folder_tags OR size<>excluded.size OR mtime<>excluded.mtime
+                OR album_trail<>excluded.album_trail OR folder_tags<>excluded.folder_tags OR size<>excluded.size OR mtime<>excluded.mtime
             """, tx);
-        foreach (string param in new[] { "$id", "$rel", "$kind", "$scope", "$album", "$folders", "$size", "$mtime" })
+        foreach (string param in new[] { "$id", "$rel", "$kind", "$scope", "$album", "$trail", "$folders", "$size", "$mtime" })
             upsert.Parameters.Add(new SqliteParameter { ParameterName = param });
         int changes = 0;
-        foreach (var item in inventory)
+        foreach (var item in inventory.Items)
         {
             ct.ThrowIfCancellationRequested();
             bool known = existing.Remove(item.Rel, out var old);
-            // The remaining scanned metadata is derived entirely from the relative path.
-            if (known && old.Present && old.Rel == item.Rel && old.Size == item.Size && old.Mtime == item.Mtime) continue;
+            string trail = JsonSerializer.Serialize(item.AlbumTrail);
+            string folders = JsonSerializer.Serialize(item.Folders);
+            if (known && old.Present && old.Rel == item.Rel && old.Size == item.Size && old.Mtime == item.Mtime &&
+                old.Scope == item.Scope && old.Album == item.Album && old.Trail == trail && old.Tags == folders) continue;
             upsert.Parameters["$id"].Value = known ? old.Id : GalleryFiles.Identity(item.Rel);
             upsert.Parameters["$rel"].Value = item.Rel;
             upsert.Parameters["$kind"].Value = item.Kind;
             upsert.Parameters["$scope"].Value = item.Scope;
             upsert.Parameters["$album"].Value = item.Album;
-            upsert.Parameters["$folders"].Value = JsonSerializer.Serialize(item.Folders);
+            upsert.Parameters["$trail"].Value = trail;
+            upsert.Parameters["$folders"].Value = folders;
             upsert.Parameters["$size"].Value = item.Size;
             upsert.Parameters["$mtime"].Value = item.Mtime;
             changes += upsert.ExecuteNonQuery();
@@ -154,6 +172,7 @@ public sealed partial class SqliteGalleryCatalog : IGalleryCatalog, IDisposable
         foreach (var absent in existing.Values.Where(x => x.Present))
         {
             ct.ThrowIfCancellationRequested();
+            if (files.ShouldRetain(absent.Rel, inventory.Unavailable)) continue;
             hide.Parameters["$id"].Value = absent.Id;
             changes += hide.ExecuteNonQuery();
         }

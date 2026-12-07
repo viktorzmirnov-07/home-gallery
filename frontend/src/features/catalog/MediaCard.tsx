@@ -13,7 +13,7 @@ import {
   PlayArrowRounded,
 } from "@mui/icons-material";
 import { useMediaActions } from "./useMediaActions";
-import { mediaUrl, mediaTime, type MediaItem } from "./types";
+import { mediaUrl, mediaTime, scopeLabels, type MediaItem } from "./types";
 export const Cover = ({ row }: { row: Pick<MediaItem, "id" | "mtime"> }) => {
   const [failed, setFailed] = useState(false);
   return (
@@ -62,7 +62,7 @@ export const MediaCard = ({
             color="text.secondary"
             className="ellip"
           >
-            {item.album || item.scope.toUpperCase()}
+            {item.album || scopeLabels[item.scope]}
           </Typography>
         </div>
       </CardActionArea>

@@ -36,6 +36,7 @@ import {
 import { type Kind, type Scope, type Sort, type Filters } from "./types";
 import { MediaCard } from "./MediaCard";
 import { TagFilters } from "./TagFilters";
+import { AlbumTree } from "../albums/AlbumTree";
 const Viewer = lazy(() => import("../viewer/Viewer"));
 const sortOptions = {
   newest: "Newest first",
@@ -54,17 +55,18 @@ export const Library = () => {
     album ??
     ({
       "/library": "All media",
-      "/sfw": "SFW",
       "/nsfw": "NSFW",
       "/favorites": "Favorites",
     }[pathname] ||
       "Library");
   const scope: Scope =
-    pathname === "/sfw"
+    pathname === "/library" || (album && params.get("scope") === "sfw")
       ? "sfw"
       : pathname === "/nsfw" || album
         ? "nsfw"
         : "all";
+  const albumId = album ? params.get("albumId") || undefined : undefined;
+  const exactAlbum = !!albumId && params.get("direct") === "1";
   const q = params.get("q") ?? "",
     serialized = params.getAll("tag").join("\u0000"),
     tags = useMemo(
@@ -100,10 +102,12 @@ export const Library = () => {
       sort,
       q,
       album,
+      albumId,
+      exactAlbum,
       tags,
       favorites: pathname === "/favorites",
     }),
-    [scope, kind, sort, q, album, tags, pathname],
+    [scope, kind, sort, q, album, albumId, exactAlbum, tags, pathname],
   );
   const result = useMediaInfiniteQuery(filters);
   const items = useMemo(
@@ -192,6 +196,20 @@ export const Library = () => {
           </Typography>
         )}
       </div>
+      {albumId && (
+        <AlbumTree
+          id={albumId}
+          direct={exactAlbum}
+          onDirect={(value) =>
+            setParams((p) => {
+              const next = new URLSearchParams(p);
+              if (value) next.set("direct", "1");
+              else next.delete("direct");
+              return next;
+            })
+          }
+        />
+      )}
       <div className="toolbar">
         <TextField
           className="search"

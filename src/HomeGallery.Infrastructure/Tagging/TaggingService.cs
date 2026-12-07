@@ -6,10 +6,10 @@ using Microsoft.Extensions.Logging;
 namespace HomeGallery.Infrastructure.Tagging;
 
 public sealed record TagProgress(bool Active = false, string Scope = "", int Total = 0,
-    int Done = 0, int Failed = 0, string Message = "Idle", string? LastError = null);
+    int Done = 0, int Failed = 0, string Message = "Idle", string? LastError = null, string? Provider = null, string? Model = null);
 
 public sealed class TaggingService(IGalleryCatalog catalog, IMediaService media, TaggerOptions options,
-    VisionClient client, ILogger<TaggingService> logger) : IHostedService
+    VisionClient client, VisionSettings settings, ProviderVisionClient providers, ILogger<TaggingService> logger) : IHostedService
 {
     private readonly object gate = new();
     private readonly CancellationTokenSource shutdown = new();
@@ -28,30 +28,34 @@ public sealed class TaggingService(IGalleryCatalog catalog, IMediaService media,
 
     public void RequestStop() => stopping = true;
 
-    public TagProgress Start(string scope, bool retag)
+    public TagProgress Start(string scope, bool retag, string? provider = null, string? model = null)
     {
-        if (scope is not ("sfw" or "nsfw")) throw new ArgumentException("Choose SFW or NSFW tagging.");
-        if (!options.Enabled) throw new InvalidOperationException("Local vision tagging is disabled for this library.");
+        if (scope is not ("sfw" or "nsfw")) throw new ArgumentException("Choose All media or NSFW tagging.");
         lock (gate)
         {
+            var target = settings.Capture(provider, model);
+            target.ValidateScope(scope);
             if (!run.IsCompleted) return progress;
             stopping = false;
-            progress = new(true, scope, Message: "Waiting for GPU");
-            run = Task.Run(() => ProcessAsync(scope, retag, shutdown.Token));
+            progress = new(true, scope, Message: "Preparing tagging", Provider: target.Provider, Model: target.Model);
+            run = Task.Run(() => ProcessAsync(scope, retag, target, shutdown.Token));
             return progress;
         }
     }
 
     public async Task<bool> ReadyAsync(CancellationToken ct)
     {
-        if (!options.Enabled) return false;
+        var configuration = settings.Read();
+        var selected = configuration.Providers.Single(option => option.Id == configuration.Provider);
+        if (selected.Id != "comfy") return selected.Model.Length != 0 && (!selected.Cloud || selected.HasKey);
+        if (!selected.Available) return false;
         using var probe = CancellationTokenSource.CreateLinkedTokenSource(ct);
         probe.CancelAfter(TimeSpan.FromMilliseconds(1500));
         try { await client.QueueAsync(probe.Token); return true; }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidDataException or System.Text.Json.JsonException) { return false; }
     }
 
-    private async Task ProcessAsync(string scope, bool retag, CancellationToken ct)
+    private async Task ProcessAsync(string scope, bool retag, VisionTarget target, CancellationToken ct)
     {
         try
         {
@@ -60,15 +64,27 @@ public sealed class TaggingService(IGalleryCatalog catalog, IMediaService media,
             foreach (var item in items)
             {
                 if (stopping) break;
-                using var lease = await AcquireIdleGpuAsync(ct);
-                if (lease == null) break;
-                progress = progress with { Message = $"Tagging {scope.ToUpperInvariant()} · {progress.Done + progress.Failed + 1} / {items.Count}" };
+                bool comfy = target.Provider == "comfy";
+                bool sharedGpu = comfy || target.Provider == "ollama" && !string.IsNullOrWhiteSpace(options.BridgeState);
+                using var lease = sharedGpu ? await AcquireIdleGpuAsync(comfy || options.Enabled, ct) : null;
+                if (sharedGpu && lease == null) break;
+                var section = scope == "sfw" ? "All media" : "NSFW";
+                progress = progress with { Message = $"Tagging {section} · {progress.Done + progress.Failed + 1} / {items.Count}" };
                 try
                 {
-                    await client.FreeModelMemoryAsync(ct);
+                    if (comfy) await client.FreeModelMemoryAsync(ct);
                     var tags = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var frame in await media.GetTagFramesAsync(item, ct))
-                        tags.UnionWith(await client.ClassifyAsync(frame, scope, lease.Token, ct));
+                    {
+                        if (target.Cloud)
+                        {
+                            var current = catalog.Get(item.Id);
+                            if (current.Scope != scope || current.Rel != item.Rel || current.Mtime != item.Mtime || current.Size != item.Size)
+                                throw new InvalidDataException("The media or its assigned section changed. Skipped this item.");
+                        }
+                        tags.UnionWith(comfy ? await client.ClassifyAsync(frame, scope, lease!.Token, ct)
+                            : await providers.ClassifyAsync(target, frame, scope, ct));
+                    }
                     if (!catalog.SetClassification(item, tags)) throw new InvalidOperationException("The media changed during tagging.");
                     progress = progress with { Done = progress.Done + 1 };
                 }
@@ -76,8 +92,9 @@ public sealed class TaggingService(IGalleryCatalog catalog, IMediaService media,
                 {
                     logger.LogWarning(ex, "Vision tagging failed for a library item.");
                     progress = progress with { Failed = progress.Failed + 1, LastError = ex.Message };
+                    if (!comfy && ex is HttpRequestException or TaskCanceledException or InvalidOperationException) throw;
                 }
-                finally { await WaitForQueueAsync(ct); }
+                finally { if (comfy) await WaitForQueueAsync(ct); }
             }
             progress = progress with { Message = $"{(stopping ? "Stopped" : "Finished")} · {progress.Done} tagged · {progress.Failed} failed" };
         }
@@ -90,7 +107,7 @@ public sealed class TaggingService(IGalleryCatalog catalog, IMediaService media,
         finally { progress = progress with { Active = false }; }
     }
 
-    private async Task<BridgeLease?> AcquireIdleGpuAsync(CancellationToken ct)
+    private async Task<BridgeLease?> AcquireIdleGpuAsync(bool checkComfy, CancellationToken ct)
     {
         while (!stopping)
         {
@@ -98,7 +115,7 @@ public sealed class TaggingService(IGalleryCatalog catalog, IMediaService media,
             var lease = BridgeLease.TryAcquire(options.BridgeState);
             if (lease != null)
             {
-                try { if (!(await client.QueueAsync(ct)).Busy) return lease; }
+                try { if (!checkComfy || !(await client.QueueAsync(ct)).Busy) return lease; }
                 catch { lease.Dispose(); throw; }
                 lease.Dispose();
                 progress = progress with { Message = "Paused · ComfyUI is generating" };

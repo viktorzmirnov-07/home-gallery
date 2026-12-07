@@ -3,24 +3,24 @@ export const startRoute = (storage: Pick<Storage, "getItem">): string => {
     const previous = storage.getItem("home-gallery-route");
     if (
       previous &&
-      /^\/(library|favorites|sfw|nsfw|albums|comics|duplicates|tools)(?:[/?]|$)/.test(
+      /^\/(library|favorites|sfw|nsfw|albums|comics|duplicates|tools|settings)(?:[/?]|$)/.test(
         previous,
       )
     )
-      return previous;
+      return previous.replace(/^\/sfw(?=\?|$)/, "/library");
     const old = JSON.parse(storage.getItem("home-gallery-view") || "{}");
     const tab =
       (
         {
           all: "library",
           favorites: "favorites",
-          sfw: "sfw",
+          sfw: "library",
           nsfw: "nsfw",
           albums: "albums",
           comics: "comics",
           duplicates: "duplicates",
         } as Record<string, string>
-      )[old.tab] || "sfw";
+      )[old.tab] || "library";
     const path =
       old.album && tab === "albums"
         ? "/albums/" + encodeURIComponent(old.album)
@@ -32,6 +32,6 @@ export const startRoute = (storage: Pick<Storage, "getItem">): string => {
         if (typeof tag === "string") params.append("tag", tag);
     return path + (params.size ? "?" + params : "");
   } catch {
-    return "/sfw";
+    return "/library";
   }
 };

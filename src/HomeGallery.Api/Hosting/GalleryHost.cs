@@ -21,8 +21,14 @@ public sealed class GalleryHost
         var demo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HomeGallery", "Demo");
         string Resolve(string key, string fallback) => Path.GetFullPath(config["Gallery:" + key] ??
             (IsDemo ? Path.Combine(demo, fallback) : throw new InvalidDataException("Configure Gallery:" + key + " for managed operation.")));
-        Paths = new(Resolve("Root", "library"), Resolve("State", "state"));
-        if (!Directory.Exists(Paths.Root)) throw new DirectoryNotFoundException("The configured library root is missing.");
+        var root = Resolve("Root", "library");
+        Paths = new(root, Resolve("State", "state"))
+        {
+            DemoRoot = IsDemo ? root : null,
+            ProtectExternalOriginals = IsDemo
+        };
+        if (!Directory.Exists(Paths.Root) && (IsDemo || !File.Exists(Path.Combine(Paths.State, "library.sqlite"))))
+            throw new DirectoryNotFoundException("The initial library root is missing.");
         if (IsDemo)
         {
             var marker = Path.Combine(Paths.Root, ".home-gallery-demo");
@@ -56,7 +62,7 @@ public sealed class GalleryHost
         }
         context.Response.Headers.XContentTypeOptions = "nosniff";
         context.Response.Headers.XFrameOptions = "SAMEORIGIN";
-        context.Response.Headers.CacheControl = "private, no-cache";
+        context.Response.Headers.CacheControl = req.Path.StartsWithSegments("/api/settings") ? "no-store" : "private, no-cache";
         await next(context);
     }
 }

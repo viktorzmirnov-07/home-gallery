@@ -366,6 +366,7 @@ const Viewer = ({
           Download original
         </MenuItem>
         <MenuItem
+          disabled={item.originalReadOnly}
           onClick={() => {
             setMenu(null);
             setPanel("trash");
@@ -374,7 +375,7 @@ const Viewer = ({
           <ListItemIcon>
             <DeleteOutlined color="error" />
           </ListItemIcon>
-          Move to trash
+          {item.originalReadOnly ? "Original is read-only" : "Move to trash"}
         </MenuItem>
       </Menu>
       {panel === "details" && (

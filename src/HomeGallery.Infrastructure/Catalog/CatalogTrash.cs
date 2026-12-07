@@ -13,7 +13,8 @@ public sealed partial class SqliteGalleryCatalog
 
     private TrashReceipt MoveToTrash(MediaItem item, string token, Action<SqliteTransaction>? updateKeeper = null)
     {
-        string manifest = files.Resolve($".gallery-trash/{token}/manifest.json", true);
+        files.EnsureWritable(item.Rel);
+        string manifest = files.TrashPath(item.Rel, token, "manifest.json");
         Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
         File.WriteAllText(manifest, JsonSerializer.Serialize(new { id = item.Id, rel = item.Rel }));
         MoveAndCommit(item.Rel, token, false, tx =>
@@ -42,21 +43,24 @@ public sealed partial class SqliteGalleryCatalog
                 id = r.GetString(0);
                 rel = r.GetString(1);
             }
+            files.EnsureWritable(rel);
             MoveAndCommit(rel, token, true, tx =>
             {
-                using var show = Command("UPDATE media SET present=1 WHERE id=$id", tx, ("$id", id));
+                using var show = Command("UPDATE media SET present=$present WHERE id=$id", tx, ("$id", id), ("$present", files.HasOwner(rel) ? 1 : 0));
                 using var clear = Command("DELETE FROM trash WHERE token=$token", tx, ("$token", token));
                 if (show.ExecuteNonQuery() != 1) throw new ArgumentException("Original catalog record is missing.");
                 clear.ExecuteNonQuery();
             });
-            return Get(id);
+            using var read = Command($"SELECT {Projection} FROM media WHERE id=$id", null, ("$id", id));
+            using var reader = read.ExecuteReader();
+            return reader.Read() ? Read(reader) : throw new KeyNotFoundException("Media record is missing.");
         }
     }
 
     private (string Source, string Target) MovePaths(string rel, string token, bool restoring)
     {
         string original = files.Resolve(rel);
-        string trash = files.Resolve($".gallery-trash/{token}/{Path.GetFileName(original)}", true);
+        string trash = files.TrashPath(rel, token, Path.GetFileName(original));
         return restoring ? (trash, original) : (original, trash);
     }
 
@@ -105,6 +109,7 @@ public sealed partial class SqliteGalleryCatalog
             while (r.Read()) pending.Add((r.GetString(0), r.GetString(1), r.GetBoolean(2)));
         foreach (var move in pending)
         {
+            if (!files.StorageAvailable(move.Rel) || files.IsReadOnly(move.Rel)) continue;
             var (source, target) = MovePaths(move.Rel, move.Token, move.Restoring);
             if (File.Exists(source) == File.Exists(target))
                 throw new IOException($"Cannot reconcile interrupted gallery move {move.Token}. Check both recovery paths.");

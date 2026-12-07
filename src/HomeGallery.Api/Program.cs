@@ -18,7 +18,6 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true).AddEnvironmentVariables();
 var host = new GalleryHost(builder.Configuration);
 var vision = builder.Configuration.GetSection("Tagging").Get<TaggerOptions>() ?? new();
-if (host.IsDemo && vision.Enabled) throw new InvalidDataException("Vision services are disabled in demo mode.");
 vision.Validate();
 Directory.CreateDirectory(host.Paths.State);
 using var owner = new FileStream(Path.Combine(host.Paths.State, ".home-gallery.lock"),
@@ -30,11 +29,9 @@ builder.WebHost.ConfigureKestrel(options =>
 });
 builder.Services.AddSingleton(host.Paths);
 builder.Services.AddGalleryCatalog();
+builder.Services.AddSingleton<DirectoryBrowser>();
 builder.Services.AddGalleryMedia();
-builder.Services.AddSingleton(vision);
-builder.Services.AddHttpClient<VisionClient>(http => http.Timeout = TimeSpan.FromMinutes(2));
-builder.Services.AddSingleton<TaggingService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<TaggingService>());
+builder.Services.AddVisionTagging(vision, host.Paths);
 
 await using var app = builder.Build();
 if (maintenance) return await CatalogMaintenance.RunAsync(app.Services, args, CancellationToken.None);
@@ -64,7 +61,9 @@ var staticTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeP
 staticTypes.Mappings[".js"] = "application/ecmascript";
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticTypes });
 app.MapCatalogEndpoints();
+app.MapDirectoryBrowser();
 app.MapMediaEndpoints();
+app.MapVisionEndpoints();
 app.MapGet("/api/status", async (IGalleryCatalog catalog, IMediaService media, DuplicateScanner duplicates,
     TaggingService tagging, CancellationToken ct) =>
 {
@@ -82,9 +81,10 @@ app.MapGet("/api/status", async (IGalleryCatalog catalog, IMediaService media, D
         demo = host.IsDemo
     };
 });
-app.MapPost("/api/tag/start", (TagRequest body, TaggingService tagging) => tagging.Start(body.Scope ?? "", body.Retag));
+app.MapPost("/api/tag/start", (TagRequest body, TaggingService tagging) =>
+    tagging.Start(body.Scope ?? "", body.Retag, body.Provider, body.Model));
 app.MapPost("/api/tag/stop", (TaggingService tagging) => { tagging.RequestStop(); return Results.Ok(new { ok = true }); });
 await app.RunAsync();
 return 0;
 
-internal sealed record TagRequest(string? Scope, bool Retag = false);
+internal sealed record TagRequest(string? Scope, bool Retag = false, string? Provider = null, string? Model = null);

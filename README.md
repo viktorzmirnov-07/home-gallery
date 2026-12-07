@@ -11,7 +11,7 @@ Install the .NET SDK selected in `global.json`, Node.js compatible with `fronten
 .\scripts\Start-Preview.ps1
 ```
 
-Both scripts accept `-DotNet` for a specific SDK executable. Use `-DemoDirectory` and `-Port` on the preview script for a second isolated library. Generating the demo seeds photos, a playable clip, a duplicate pair, albums and a four-page comic. Existing demo edits persist on restart. Local vision tagging is disabled in demo mode.
+Both scripts accept `-DotNet` for a specific SDK executable. Use `-OutputDirectory` on the build script to stage a new version while the preview is running. Use `-DemoDirectory` and `-Port` on the preview script for a second isolated library. Generating the demo seeds photos, a playable clip, a duplicate pair, albums and a four-page comic. Existing demo edits persist on restart.
 
 ## Repository
 
@@ -19,7 +19,7 @@ Both scripts accept `-DotNet` for a specific SDK executable. Use `-DemoDirectory
 | --- | --- |
 | `src/HomeGallery.Domain` | Media items, identities and catalog snapshots |
 | `src/HomeGallery.Application` | Catalog and media contracts and browsing rules |
-| `src/HomeGallery.Infrastructure` | SQLite indexing, recoverable file moves, duplicate detection, media conversion and local vision integration |
+| `src/HomeGallery.Infrastructure` | SQLite indexing, recoverable file moves, duplicate detection, media conversion and vision providers |
 | `src/HomeGallery.Api` | ASP.NET Core endpoints, authorization, hosting and maintenance commands |
 | `frontend/src/app` | Navigation, MUI theme, Redux store and RTK Query API |
 | `frontend/src/features` | Library, albums, comic reader, media viewer, duplicate review and background tools |
@@ -29,7 +29,9 @@ The frontend uses React, TypeScript, Material UI, React Router, Redux Toolkit, R
 
 ## Library behavior
 
-The scanner indexes `sfw`, `nsfw` and `comics` beneath the configured library root. A folder directly beneath `nsfw` becomes an album. Comic folders retain their nested names and natural page order. Folder tags and editable tags are stored separately. Favorites, custom tags, undo tokens and file identities are compatible with the existing catalog schema.
+Open **Settings** to connect scan folders and assign them to **All media**, **NSFW** or **Comics**. All media shows the folders assigned to the former SFW section. On first run Gallery registers the existing `sfw`, `nsfw` and `comics` folders beneath the initial library root. Comic folders retain their nested names and natural page order. In the preview, external folders you explicitly connect support browsing, favorites and tags. Their original files are protected from Gallery’s trash and duplicate-removal actions.
+
+To make a folder an album, open **Albums** and add its directory. Set the subalbum depth to control how much of the folder tree appears. With `2022/Travel/Rome`, depth zero gives one combined album, depth one exposes **Travel**, and depth two also exposes **Rome**. You can adjust the depth in Settings later. The parent includes media from its descendants.
 
 Thumbnails, display JPEGs, video frames and playable video copies live under the state directory. Opening or preparing a video preserves its original. Duplicate scanning produces review groups. Moving an item to trash returns an undo token. The separate offline command `deduplicate` reports byte-identical duplicates. `deduplicate --execute` explicitly moves verified copies to recoverable trash, and `deduplicate --restore JOURNAL` restores them. Run maintenance with the gallery stopped and the same root and state configuration.
 
@@ -45,12 +47,16 @@ A managed instance binds to loopback, requires the App Manager internal header, 
 | `Gallery__HubKeyPath` | Path to App Manager’s internal key |
 | `Gallery__Port` | App Manager’s configured Gallery backend port, normally `8091` |
 | `Gallery__FFmpeg`, `Gallery__FFprobe` | Optional executable paths |
-| `Tagging__Enabled` | Enable explicitly for the managed instance |
+| `Tagging__Enabled` | Enable the existing ComfyUI vision workflow |
 | `Tagging__Encoder`, `Tagging__InstructionsDirectory` | The installed vision encoder name and folder containing the editable scope instructions and allowed tags |
 | `Tagging__BridgeState` | Existing Bridge state directory containing the shared GPU lease |
 | `Tagging__Comfy`, `Tagging__Ollama` | Optional loopback model service URLs |
 
-Starting a tagging job acquires the Bridge lease, waits for ComfyUI to be idle, and loads the current scope instructions for each frame. The automated tests use a simulated model service. A real GPU run belongs to managed acceptance testing.
+## Vision tagging
+
+Choose a provider and model in **Settings**, then start a tagging run in **Library tools**. With **Local Ollama**, select an installed vision-capable model served on this computer. The optional ComfyUI workflow uses the existing Bridge GPU lease and instruction files.
+
+**OpenAI**, **Anthropic Claude**, **xAI Grok** and **Google Gemini** connect directly to their respective APIs. Each provider remembers its model and credential. On Windows, API keys are encrypted for the current account and the UI reports only whether a key is saved. Starting a cloud job sends photo previews or sampled video frames from **All media** to the selected provider. **NSFW** accepts local providers only. Changing the selected provider applies to the next job.
 
 ## Verification
 
